@@ -1,34 +1,464 @@
 @import "tailwindcss";
 
+/* ───────────────────────── PixGallery design tokens ───────────────────────── */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --ivory: #f7f5f0;
+  --stone: #eceae5;
+  --ink: #181818;
+  /* #777 fails AA for small text on ivory; this is the closest passing grey */
+  --muted: #6e6d69;
+  --bronze: #9a7b4f;
+  --bronze-soft: #c9ae84;
+  --noir: #111111;
+  --line: rgba(24, 24, 24, 0.12);
+  --line-strong: rgba(24, 24, 24, 0.28);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --header-h: 76px;
+  color-scheme: light;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-ivory: var(--ivory);
+  --color-stone: var(--stone);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-bronze: var(--bronze);
+  --color-bronze-soft: var(--bronze-soft);
+  --color-noir: var(--noir);
+  --color-line: var(--line);
+  --color-background: var(--ivory);
+  --color-foreground: var(--ink);
   --font-sans: var(--font-body);
+  --font-display: var(--font-display);
   --font-mono: var(--font-body);
+  --ease-editorial: var(--ease-out);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+@layer base {
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  background: #f9f9f7;
-  color: #1a1c1b;
-  font-family: var(--font-body);
+  background: var(--ivory);
+  color: var(--ink);
+  font-family: var(--font-body), system-ui, sans-serif;
+  font-feature-settings: "ss01", "cv11";
+  overflow-x: clip;
 }
 
 h1,
 h2,
 h3,
 h4 {
+  font-family: var(--font-display), Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+::selection {
+  background: var(--ink);
+  color: var(--ivory);
+}
+
+:focus-visible {
+  outline: 2px solid var(--bronze);
+  outline-offset: 3px;
+}
+
+img {
+  color: transparent; /* hide alt text flash while loading */
+}
+
+}
+
+@layer components {
+/* ───────────────────────── Typography helpers ───────────────────────── */
+.eyebrow {
+  font-family: var(--font-body);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+
+.display-xl {
   font-family: var(--font-display);
-  letter-spacing: -0.01em;
+  font-weight: 300;
+  font-size: clamp(3.25rem, 9vw, 9.5rem);
+  line-height: 0.9;
+  letter-spacing: -0.035em;
+}
+
+.display-lg {
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: clamp(2.6rem, 6vw, 5.75rem);
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+}
+
+.display-md {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(2rem, 4vw, 3.5rem);
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.serif-italic {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 300;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ───────────────────────── Links & controls ───────────────────────── */
+.link-underline {
+  position: relative;
+  display: inline-block;
+}
+
+.link-underline::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: right;
+  transition: transform 0.5s var(--ease-out);
+}
+
+.link-underline:hover::after,
+.link-underline:focus-visible::after,
+.link-underline[aria-current="page"]::after {
+  transform: scaleX(1);
+  transform-origin: left;
+}
+
+.field {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  background: transparent;
+  padding: 0.85rem 0;
+  font-size: 1rem;
+  color: var(--ink);
+  border-radius: 0;
+  transition: border-color 0.3s var(--ease-out);
+}
+
+.field::placeholder {
+  color: #9a9893;
+}
+
+.field:focus {
+  outline: none;
+  border-bottom-color: var(--ink);
+}
+
+.field:focus-visible {
+  outline: none;
+  box-shadow: 0 1px 0 0 var(--ink);
+}
+
+.field[aria-invalid="true"] {
+  border-bottom-color: #a1392b;
+}
+
+select.field {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none'%3E%3Cpath d='M1 1.5l5 5 5-5' stroke='%23181818' stroke-width='1.2'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.25rem center;
+  padding-right: 1.75rem;
+}
+
+.field-label {
+  display: block;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+}
+
+/* ───────────────────────── Motion ───────────────────────── */
+.reveal {
+  opacity: 0;
+  transform: translate3d(0, 28px, 0);
+  transition:
+    opacity 1s var(--ease-out),
+    transform 1.1s var(--ease-out);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+
+.reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* Failsafe: if React hasn't hydrated within 2.5s (JS blocked, failed or very
+   slow), show hidden content anyway rather than leaving a blank page. */
+@keyframes failsafe-show {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+html:not([data-hydrated]) .reveal,
+html:not([data-hydrated]) .fade-img {
+  animation: failsafe-show 0.6s var(--ease-out) 2.5s forwards;
+}
+
+.img-zoom {
+  transition: transform 1.4s var(--ease-out);
+}
+
+.group:hover .img-zoom,
+.group:focus-visible .img-zoom {
+  transform: scale(1.045);
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.page-transition {
+  animation: page-in 0.7s var(--ease-out) backwards;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-fade {
+  animation: fade-in 0.45s var(--ease-out) both;
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 40px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-rise {
+  animation: rise-in 1.2s var(--ease-out) both;
+  animation-delay: var(--rise-delay, 0ms);
+}
+
+@keyframes scroll-cue {
+  0% {
+    transform: scaleY(0);
+    transform-origin: top;
+  }
+  45% {
+    transform: scaleY(1);
+    transform-origin: top;
+  }
+  55% {
+    transform: scaleY(1);
+    transform-origin: bottom;
+  }
+  100% {
+    transform: scaleY(0);
+    transform-origin: bottom;
+  }
+}
+
+.scroll-cue {
+  animation: scroll-cue 2.4s var(--ease-out) infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: -200% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--stone) 25%, #f3f1ec 50%, var(--stone) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+
+/* ───────────────────────── Logo ───────────────────────── */
+
+/* Navbar logo tone switch: the incoming color layer sits on top and irises
+   open from the centre; the outgoing layer stays put underneath until it is
+   fully covered, then hides. */
+.logo-tone-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  clip-path: circle(0% at 50% 50%);
+  transition: clip-path 0s linear 0.65s;
+}
+
+.logo-tone-layer[data-active="true"] {
+  z-index: 1;
+  clip-path: circle(75% at 50% 50%);
+  transition: clip-path 0.65s var(--ease-out);
+}
+
+/* Loader: aperture blades twist in around the iris centre, then the photo
+   tiles pop in; everything holds, fades, and repeats. */
+.logo-loader {
+  animation: fade-in 0.4s var(--ease-out) 0.15s both;
+}
+
+.logo-loader .logo-piece {
+  animation: logo-tile 2.8s var(--ease-out) infinite both;
+  animation-delay: calc(var(--i) * 70ms);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.logo-loader .logo-piece[data-kind="blade"] {
+  animation-name: logo-blade;
+  transform-box: view-box;
+  transform-origin: 355px 420px; /* centre of the aperture circle, in viewBox units */
+}
+
+@keyframes logo-blade {
+  0% {
+    opacity: 0;
+    transform: rotate(-38deg) scale(0.72);
+  }
+  24%,
+  72% {
+    opacity: 1;
+    transform: none;
+  }
+  90%,
+  100% {
+    opacity: 0;
+    transform: rotate(14deg) scale(0.9);
+  }
+}
+
+@keyframes logo-tile {
+  0% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  24%,
+  72% {
+    opacity: 1;
+    transform: none;
+  }
+  90%,
+  100% {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+}
+
+@keyframes logo-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.06;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .reveal {
+    opacity: 1;
+    transform: none;
+  }
+
+  .group:hover .img-zoom {
+    transform: none;
+  }
+
+  /* No twisting/popping: show the whole mark with a gentle opacity pulse. */
+  .logo-loader .logo-piece {
+    animation: none !important;
+  }
+
+  .logo-loader svg {
+    animation: logo-pulse 1.8s ease-in-out infinite !important;
+  }
+}
+
+/* Leave room for page-level sticky mobile CTAs */
+@media (max-width: 767px) {
+  body:has(.sticky-cta) footer {
+    padding-bottom: 5rem;
+  }
+}
+
+/* Native search-field chrome clashes with the editorial inputs */
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
 }

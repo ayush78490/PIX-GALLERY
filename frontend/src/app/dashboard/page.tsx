@@ -1,81 +1,199 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import Button from "@/components/Button";
 import Container from "@/components/Container";
-import Section from "@/components/Section";
+import Loader from "@/components/Loader";
 import SideNav from "@/components/SideNav";
+import StatCard from "@/components/StatCard";
+import { fetchEvents, type ApiEvent } from "@/lib/api";
+import { authFetch, backendUrl, getSession, type AuthSession } from "@/lib/auth-client";
+import { formatDate } from "@/lib/format";
 
 const dashboardLinks = [
   { href: "/dashboard", label: "Overview" },
   { href: "/events", label: "Events" },
-  { href: "/bookings", label: "Bookings" },
-  { href: "/galleries", label: "Galleries" },
+  { href: "/events/new", label: "New event" },
+  { href: "/notifications", label: "Notifications" },
   { href: "/profile", label: "Profile" },
 ];
 
+type ApiBooking = {
+  id: string;
+  status: string;
+  scheduledStart?: string | null;
+  createdAt: string;
+  photographerUserId: string;
+  clientUserId?: string | null;
+  photographer?: { name?: string | null } | null;
+  client?: { name?: string | null; email?: string | null } | null;
+  event?: { title?: string | null } | null;
+};
+
+function greeting() {
+  const hour = new Date().getHours();
+  return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+}
+
 export default function DashboardPage() {
+  const [session, setSession] = useState<AuthSession | null | undefined>(undefined);
+  const [events, setEvents] = useState<ApiEvent[]>([]);
+  const [bookings, setBookings] = useState<ApiBooking[]>([]);
+  const [unread, setUnread] = useState(0);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    getSession()
+      .then(async (current) => {
+        setSession(current);
+        const userId = current?.user?.id;
+        if (!userId) return;
+        const [allEvents, bookingsResponse, notificationsResponse] = await Promise.all([
+          fetchEvents(),
+          fetch(`${backendUrl}/api/bookings`, { cache: "no-store" }).catch(() => null),
+          authFetch("/api/notifications").catch(() => null),
+        ]);
+        setEvents(allEvents.filter((e) => e.ownerUserId === userId));
+        if (bookingsResponse?.ok) {
+          const payload = (await bookingsResponse.json()) as { data?: ApiBooking[] };
+          setBookings((payload.data ?? []).filter((b) => b.photographerUserId === userId || b.clientUserId === userId));
+        }
+        if (notificationsResponse?.ok) {
+          const payload = (await notificationsResponse.json()) as { data?: { readAt?: string | null }[] };
+          setUnread((payload.data ?? []).filter((n) => !n.readAt).length);
+        }
+      })
+      .catch(() => setSession(null))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const user = session?.user;
+  const isPhotographer = user?.role === "photographer";
+  const userId = user?.id;
+  const received = bookings.filter((b) => b.photographerUserId === userId);
+  const sent = bookings.filter((b) => b.clientUserId === userId);
+  const upcoming = events.filter((e) => e.eventDate && new Date(e.eventDate) >= new Date());
+
   return (
-    <main className="flex-1">
-      <Section>
-        <Container>
-          <div className="grid gap-10 lg:grid-cols-[220px_1fr]">
-            <SideNav title="Studio" links={dashboardLinks} footer="Studio suite" />
-            <div>
-              <header className="mb-12 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-                <div>
-                  <p className="text-xs uppercase tracking-[0.2em] text-[#715b3b]">
-                    Overview
-                  </p>
-                  <h1 className="mt-2 text-4xl">Good morning, Julian</h1>
+    <main className="flex-1 pb-28">
+      <Container className="pt-16 md:pt-24">
+        <div className="grid gap-12 lg:grid-cols-[200px_1fr] lg:gap-16">
+          <SideNav title="Studio" links={dashboardLinks} footer="PixGallery studio" />
+
+          <div>
+            {session === undefined || loading ? (
+              <Loader label="Loading your studio" />
+            ) : !user ? (
+              <div className="border-y border-ink/10 py-16">
+                <p className="font-display text-4xl">Sign in to open your studio.</p>
+                <div className="mt-8 flex gap-3">
+                  <Button href="/auth/login">Sign in</Button>
+                  <Button href="/auth/register?role=photographer" variant="outline">
+                    Join as photographer
+                  </Button>
                 </div>
-                <Button variant="outline" href="/events/new">
-                  Create event
-                </Button>
-              </header>
-              <section className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-                <article className="rounded-3xl border border-[#c4c7c7]/60 bg-white p-8">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-2xl">Earnings overview</h2>
-                    <span className="text-xs uppercase tracking-widest text-[#747878]">
-                      Last 30 days
-                    </span>
+              </div>
+            ) : (
+              <>
+                <header className="flex flex-col gap-8 border-b border-ink/10 pb-12 md:flex-row md:items-end md:justify-between">
+                  <div>
+                    <p className="eyebrow text-bronze">Overview</p>
+                    <h1 className="display-md mt-5">
+                      {greeting()}, <span className="serif-italic">{user.name?.split(" ")[0] ?? "there"}.</span>
+                    </h1>
                   </div>
-                  <div className="mt-6 flex items-center gap-6">
-                    <span className="text-3xl">$12,450</span>
-                    <span className="text-xs uppercase tracking-widest text-green-600">
-                      +14.2%
-                    </span>
-                  </div>
-                  <div className="mt-8 grid grid-cols-10 gap-2">
-                    {Array.from({ length: 10 }).map((_, index) => (
-                      <div
-                        key={index}
-                        className="h-24 rounded-sm bg-[#e8e8e6]"
-                        style={{ height: `${40 + index * 4}%` }}
-                      ></div>
-                    ))}
-                  </div>
-                </article>
-                <div className="grid gap-6">
-                  {[
-                    { label: "Pending bookings", value: "08" },
-                    { label: "Gallery views", value: "2.4k" },
-                    { label: "Active projects", value: "12" },
-                  ].map((card) => (
-                    <article
-                      key={card.label}
-                      className="rounded-3xl border border-[#c4c7c7]/60 bg-white p-6"
-                    >
-                      <p className="text-xs uppercase tracking-widest text-[#747878]">
-                        {card.label}
+                  {isPhotographer ? (
+                    <Button href="/events/new">Create event</Button>
+                  ) : (
+                    <Button href="/bookings">Book a photographer</Button>
+                  )}
+                </header>
+
+                <section aria-label="At a glance" className="mt-12 grid grid-cols-2 gap-8 md:grid-cols-4">
+                  {isPhotographer ? (
+                    <>
+                      <StatCard label="Events" value={String(events.length).padStart(2, "0")} />
+                      <StatCard label="Upcoming" value={String(upcoming.length).padStart(2, "0")} />
+                      <StatCard label="Booking requests" value={String(received.length).padStart(2, "0")} accent={received.length ? "positive" : "neutral"} />
+                    </>
+                  ) : (
+                    <StatCard label="Requests sent" value={String(sent.length).padStart(2, "0")} />
+                  )}
+                  <StatCard label="Unread" value={String(unread).padStart(2, "0")} accent={unread ? "warning" : "neutral"} />
+                </section>
+
+                {isPhotographer ? (
+                  <section aria-labelledby="dash-events" className="mt-20">
+                    <div className="flex items-end justify-between gap-6">
+                      <h2 id="dash-events" className="font-display text-3xl">
+                        Your <span className="serif-italic">events</span>
+                      </h2>
+                      <Link href="/events" className="text-sm text-muted hover:text-ink">
+                        View all
+                      </Link>
+                    </div>
+                    {events.length === 0 ? (
+                      <p className="mt-6 text-sm text-muted">
+                        No events yet.{" "}
+                        <Link href="/events/new" className="text-ink underline underline-offset-4">
+                          Create your first gallery
+                        </Link>
+                        .
                       </p>
-                      <p className="mt-3 text-3xl">{card.value}</p>
-                    </article>
-                  ))}
-                </div>
-              </section>
-            </div>
+                    ) : (
+                      <ul className="mt-6 divide-y divide-ink/10 border-y border-ink/10">
+                        {events.slice(0, 6).map((event) => (
+                          <li key={event.id}>
+                            <Link href={`/events/${event.id}`} className="group flex flex-wrap items-center justify-between gap-4 py-4">
+                              <span className="font-display text-xl group-hover:text-bronze">{event.title}</span>
+                              <span className="flex items-center gap-4 text-xs uppercase tracking-[0.16em] text-muted">
+                                {formatDate(event.eventDate, "short") || "No date"}
+                                <span className="border border-ink/15 px-2 py-1">{event.visibility}</span>
+                              </span>
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                ) : null}
+
+                <section aria-labelledby="dash-bookings" className="mt-20">
+                  <div className="flex items-end justify-between gap-6">
+                    <h2 id="dash-bookings" className="font-display text-3xl">
+                      {isPhotographer ? "Booking requests" : "Your requests"}
+                    </h2>
+                    <Link href="/notifications" className="text-sm text-muted hover:text-ink">
+                      Full details
+                    </Link>
+                  </div>
+                  {(isPhotographer ? received : sent).length === 0 ? (
+                    <p className="mt-6 text-sm text-muted">Nothing yet.</p>
+                  ) : (
+                    <ul className="mt-6 divide-y divide-ink/10 border-y border-ink/10">
+                      {(isPhotographer ? received : sent).slice(0, 8).map((booking) => (
+                        <li key={booking.id} className="flex flex-wrap items-center justify-between gap-4 py-4 text-sm">
+                          <span>
+                            {isPhotographer
+                              ? booking.client?.name ?? booking.client?.email ?? "Guest enquiry"
+                              : booking.photographer?.name ?? "Photographer"}
+                            {booking.event?.title ? <span className="text-muted"> · {booking.event.title}</span> : null}
+                          </span>
+                          <span className="flex items-center gap-4 text-xs uppercase tracking-[0.16em] text-muted">
+                            {formatDate(booking.scheduledStart ?? booking.createdAt, "short")}
+                            <span className="border border-ink/15 px-2 py-1">{booking.status}</span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              </>
+            )}
           </div>
-        </Container>
-      </Section>
+        </div>
+      </Container>
     </main>
   );
 }

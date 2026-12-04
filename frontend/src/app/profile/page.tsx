@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Button from "@/components/Button";
 import Container from "@/components/Container";
+import Loader from "@/components/Loader";
 import InfoCard from "@/components/InfoCard";
 import PageHeader from "@/components/PageHeader";
 import Section from "@/components/Section";
@@ -31,6 +32,36 @@ const EMPTY_FORM: ProfileForm = {
 const SERVICE_OPTIONS = ["Portrait", "Wedding", "Event", "Fashion", "Product", "Architecture", "Wildlife", "Travel"];
 const PRICING_OPTIONS = ["Budget (Under $200)", "Standard ($200 - $500)", "Premium ($500 - $1000)", "Luxury ($1000+)"];
 
+// Avatars are stored as data URLs and the backend caps them at ~500 KB, so
+// shrink to a square JPEG first (a 256px avatar is typically 15-40 KB).
+const AVATAR_SIZE = 256;
+
+async function resizeImageToDataUrl(file: File, size: number): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Unable to read image file."));
+      el.src = url;
+    });
+    // Center-crop to a square, then scale down.
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    const sx = (img.naturalWidth - side) / 2;
+    const sy = (img.naturalHeight - side) / 2;
+    const out = Math.min(size, side);
+    const canvas = document.createElement("canvas");
+    canvas.width = out;
+    canvas.height = out;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Unable to process image.");
+    ctx.drawImage(img, sx, sy, side, side, 0, 0, out, out);
+    return canvas.toDataURL("image/jpeg", 0.85);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export default function ProfilePage() {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [loading, setLoading] = useState(true);
@@ -41,6 +72,7 @@ export default function ProfilePage() {
   const [error, setError] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [emailVerified, setEmailVerified] = useState<boolean>(true);
   const [verificationOtp, setVerificationOtp] = useState("");
   const [sendingVerification, setSendingVerification] = useState(false);
@@ -172,17 +204,49 @@ export default function ProfilePage() {
 
   async function handleImageUpload(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
+    event.target.value = ""; // allow re-picking the same file
     if (!file) return;
 
-    const nextPreview = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result ?? ""));
-      reader.onerror = () => reject(new Error("Unable to read image file."));
-      reader.readAsDataURL(file);
-    });
+    const userId = user?.id;
+    if (!userId) {
+      setError("You must be signed in to change your photo.");
+      return;
+    }
+    if (!file.type.startsWith("image/")) {
+      setError("Please choose an image file.");
+      return;
+    }
 
-    setSelectedImage(nextPreview);
-    setPreviewImage(nextPreview);
+    const previousImage = previewImage;
+    setUploadingAvatar(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const resized = await resizeImageToDataUrl(file, AVATAR_SIZE);
+      setPreviewImage(resized);
+
+      const response = await fetch(`${backendUrl}/api/profiles`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ userId, image: resized }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(payload?.message || "Failed to update photo.");
+      }
+
+      setSelectedImage(null);
+      setSession((prev) => (prev?.user ? { ...prev, user: { ...prev.user, image: resized } } : prev));
+      // SiteHeader listens for this to refresh the avatar in the nav.
+      window.dispatchEvent(new Event("pixgallery-auth-changed"));
+      setMessage("Profile photo updated.");
+    } catch (err) {
+      setPreviewImage(previousImage);
+      setError(err instanceof Error ? err.message : "Failed to update photo.");
+    } finally {
+      setUploadingAvatar(false);
+    }
   }
 
   async function handlePasswordSave() {
@@ -230,7 +294,7 @@ export default function ProfilePage() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-    } catch (err) {
+    } catch {
       setError("Failed to update password. Please try again.");
     } finally {
       setSavingPassword(false);
@@ -323,100 +387,108 @@ export default function ProfilePage() {
           />
 
           {loading ? (
-            <InfoCard title="Loading profile" meta="Session">
-              <p>Checking your signed-in account.</p>
-            </InfoCard>
+            <Loader label="Loading profile" />
           ) : user ? (
             <section className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
               <div className="space-y-6">
                 <InfoCard title={isPhotographer ? "Photographer" : "Normal user"} meta={role}>
                   <div className="flex items-center gap-4">
                     {(previewImage || user.image) ? (
-                      <img className="h-16 w-16 rounded-full object-cover" src={previewImage ?? user.image ?? undefined} alt={displayName} />
+                      <img className="h-20 w-20 rounded-full object-cover" referrerPolicy="no-referrer" src={previewImage ?? user.image ?? undefined} alt={displayName} />
                     ) : (
-                      <div className="flex h-16 w-16 items-center justify-center rounded-full bg-black text-xl text-white">{displayName.charAt(0).toUpperCase()}</div>
+                      <div className="flex h-20 w-20 items-center justify-center rounded-full bg-ink font-display text-3xl text-ivory">{displayName.charAt(0).toUpperCase()}</div>
                     )}
                     <div>
-                      <p className="text-xl">{displayName}</p>
-                      <p className="mt-1 text-sm text-[#444748]">{email}</p>
+                      <p className="font-display text-3xl">{displayName}</p>
+                      <p className="mt-1 text-sm text-ink/75">{email}</p>
+                      <label
+                        className={`mt-3 inline-flex cursor-pointer items-center text-xs font-semibold uppercase tracking-[0.2em] text-ink underline-offset-4 hover:underline focus-within:underline ${uploadingAvatar ? "pointer-events-none opacity-60" : ""}`}
+                      >
+                        {uploadingAvatar ? "Uploading..." : "Change photo"}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="sr-only"
+                          disabled={uploadingAvatar}
+                          onChange={(e) => void handleImageUpload(e)}
+                        />
+                      </label>
                     </div>
                   </div>
                 </InfoCard>
 
                 <InfoCard title="Update profile details" meta={loadingProfile ? "Loading" : "Editable"}>
-                  <form className="grid gap-4" onSubmit={handleSave}>
-                    <input className="rounded-xl border border-[#c4c7c7]/60 px-4 py-3 text-sm outline-none focus:border-black" placeholder="Display name" value={form.displayName} onChange={(e) => setField("displayName", e.target.value)} />
-                    <input className="rounded-xl border border-[#c4c7c7]/60 px-4 py-3 text-sm outline-none focus:border-black" placeholder="Contact email" value={form.contactEmail} onChange={(e) => setField("contactEmail", e.target.value)} />
-                    <input className="rounded-xl border border-[#c4c7c7]/60 px-4 py-3 text-sm outline-none focus:border-black" placeholder="Contact phone" value={form.contactPhone} onChange={(e) => setField("contactPhone", e.target.value)} />
+                  <form className="grid gap-6" onSubmit={handleSave}>
+                    <input className="field" placeholder="Display name" aria-label="Display name" value={form.displayName} onChange={(e) => setField("displayName", e.target.value)} />
+                    <input className="field" placeholder="Contact email" aria-label="Contact email" value={form.contactEmail} onChange={(e) => setField("contactEmail", e.target.value)} />
+                    <input className="field" placeholder="Contact phone" aria-label="Contact phone" value={form.contactPhone} onChange={(e) => setField("contactPhone", e.target.value)} />
 
                     {isPhotographer ? (
                       <>
-                        <label className="text-xs text-[#747878]">Update avatar</label>
-                        <input type="file" accept="image/*" onChange={(e) => void handleImageUpload(e)} className="rounded-xl border border-[#c4c7c7]/60 px-4 py-3 text-sm outline-none focus:border-black" />
-                        <input className="rounded-xl border border-[#c4c7c7]/60 px-4 py-3 text-sm outline-none focus:border-black" placeholder="Website" value={form.website} onChange={(e) => setField("website", e.target.value)} />
-                        <input className="rounded-xl border border-[#c4c7c7]/60 px-4 py-3 text-sm outline-none focus:border-black" placeholder="Address" value={form.address} onChange={(e) => setField("address", e.target.value)} />
-                        <select className="rounded-xl border border-[#c4c7c7]/60 px-4 py-3 text-sm outline-none focus:border-black" value={form.servicesOffered} onChange={(e) => setField("servicesOffered", e.target.value)}>
+                        <input className="field" placeholder="Website" aria-label="Website" value={form.website} onChange={(e) => setField("website", e.target.value)} />
+                        <input className="field" placeholder="Address" aria-label="Address" value={form.address} onChange={(e) => setField("address", e.target.value)} />
+                        <select className="field" value={form.servicesOffered} onChange={(e) => setField("servicesOffered", e.target.value)}>
                           <option value="">Select service offered</option>
                           {SERVICE_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
                         </select>
-                        <select className="rounded-xl border border-[#c4c7c7]/60 px-4 py-3 text-sm outline-none focus:border-black" value={form.pricingInfo} onChange={(e) => setField("pricingInfo", e.target.value)}>
+                        <select className="field" value={form.pricingInfo} onChange={(e) => setField("pricingInfo", e.target.value)}>
                           <option value="">Select pricing tier</option>
                           {PRICING_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
                         </select>
                       </>
                     ) : null}
 
-                    {message ? <p className="text-sm text-green-700">{message}</p> : null}
-                    {error ? <p className="text-sm text-red-700">{error}</p> : null}
-                    <button className="inline-flex items-center justify-center rounded-full border border-black px-6 py-3 text-xs font-semibold uppercase tracking-widest text-black transition hover:bg-black hover:text-white disabled:opacity-60" type="submit" disabled={saving || loadingProfile}>
+                    {message ? <p className="text-sm text-[#3f6b4a]">{message}</p> : null}
+                    {error ? <p className="text-sm text-[#a1392b]">{error}</p> : null}
+                    <button className="inline-flex items-center justify-center h-12 border border-ink px-6 text-xs font-semibold uppercase tracking-[0.2em] text-ink transition-colors duration-500 hover:bg-ink hover:text-ivory disabled:opacity-60" type="submit" disabled={saving || loadingProfile}>
                       {saving ? "Saving..." : "Save profile"}
                     </button>
                   </form>
                 </InfoCard>
               </div>
 
-              <aside className="rounded-3xl border border-[#c4c7c7]/60 bg-white p-6">
-                <h2 className="text-lg">Account</h2>
-                <p className="mt-2 text-sm text-[#444748]">Sign out when you are finished using this device.</p>
+              <aside className="border border-ink/10 bg-stone/60 p-6 md:p-8 lg:sticky lg:top-24 lg:self-start">
+                <h2 className="font-display text-3xl">Account</h2>
+                <p className="mt-2 text-sm text-ink/75">Sign out when you are finished using this device.</p>
                 {!emailVerified ? (
-                  <div className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4">
+                  <div className="mt-4 border-l-2 border-amber-700 bg-amber-50/70 p-4">
                     <h3 className="text-sm font-semibold text-amber-900">Verify email</h3>
                     <p className="mt-2 text-xs text-amber-900/80">
                       Your email is not verified yet. Send a code to {email} and enter it here.
                     </p>
                     <div className="mt-3 grid gap-2">
-                      <button className="inline-flex w-full items-center justify-center rounded-full border border-amber-900 px-6 py-3 text-xs font-semibold uppercase tracking-widest text-amber-900 transition hover:bg-amber-900 hover:text-white disabled:opacity-60" type="button" onClick={() => void handleSendVerificationCode()} disabled={sendingVerification}>
+                      <button className="inline-flex w-full items-center justify-center h-12 border border-amber-900 px-6 text-xs font-semibold uppercase tracking-widest text-amber-900 transition hover:bg-amber-900 hover:text-white disabled:opacity-60" type="button" onClick={() => void handleSendVerificationCode()} disabled={sendingVerification}>
                         {sendingVerification ? "Sending..." : "Send verification code"}
                       </button>
-                      <input className="rounded-xl border border-[#c4c7c7]/60 px-4 py-3 text-sm outline-none focus:border-black" placeholder="Enter verification code" value={verificationOtp} onChange={(e) => setVerificationOtp(e.target.value)} />
-                      <button className="inline-flex w-full items-center justify-center rounded-full border border-black px-6 py-3 text-xs font-semibold uppercase tracking-widest text-black transition hover:bg-black hover:text-white disabled:opacity-60" type="button" onClick={() => void handleVerifyEmail()} disabled={verifyingEmail}>
+                      <input className="field" placeholder="Enter verification code" aria-label="Enter verification code" value={verificationOtp} onChange={(e) => setVerificationOtp(e.target.value)} />
+                      <button className="inline-flex w-full items-center justify-center h-12 border border-ink px-6 text-xs font-semibold uppercase tracking-[0.2em] text-ink transition-colors duration-500 hover:bg-ink hover:text-ivory disabled:opacity-60" type="button" onClick={() => void handleVerifyEmail()} disabled={verifyingEmail}>
                         {verifyingEmail ? "Verifying..." : "Verify email"}
                       </button>
                     </div>
                   </div>
                 ) : (
-                  <div className="mt-4 rounded-2xl border border-emerald-300 bg-emerald-50 p-4">
+                  <div className="mt-4 border-l-2 border-emerald-700 bg-emerald-50/70 p-4">
                     <h3 className="text-sm font-semibold text-emerald-900">Email verified</h3>
                     <p className="mt-2 text-xs text-emerald-900/80">Your email is verified and ready for password login.</p>
                   </div>
                 )}
                 <div className="mt-4">
                   <h3 className="text-sm font-semibold">Password</h3>
-                  <p className="mt-2 text-xs text-[#444748]">{hasPassword ? "You have a password set. Change it below." : "You don't have a password set. Set one now to enable email/password login."}</p>
+                  <p className="mt-2 text-xs text-ink/75">{hasPassword ? "You have a password set. Change it below." : "You don't have a password set. Set one now to enable email/password login."}</p>
                   <div className="mt-3 grid gap-2">
                     {hasPassword ? (
-                      <input type="password" placeholder="Current password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="rounded-xl border border-[#c4c7c7]/60 px-4 py-3 text-sm outline-none focus:border-black" />
+                      <input type="password" placeholder="Current password" aria-label="Current password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="field" />
                     ) : null}
-                    <input type="password" placeholder="New password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="rounded-xl border border-[#c4c7c7]/60 px-4 py-3 text-sm outline-none focus:border-black" />
-                    <input type="password" placeholder="Confirm password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="rounded-xl border border-[#c4c7c7]/60 px-4 py-3 text-sm outline-none focus:border-black" />
-                    {message ? <p className="text-sm text-green-700">{message}</p> : null}
-                    {error ? <p className="text-sm text-red-700">{error}</p> : null}
-                    <button className="mt-2 inline-flex w-full items-center justify-center rounded-full border border-black px-6 py-3 text-xs font-semibold uppercase tracking-widest text-black transition hover:bg-black hover:text-white disabled:opacity-60" type="button" onClick={() => void handlePasswordSave()} disabled={savingPassword}>
+                    <input type="password" placeholder="New password" aria-label="New password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="field" />
+                    <input type="password" placeholder="Confirm password" aria-label="Confirm password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="field" />
+                    {message ? <p className="text-sm text-[#3f6b4a]">{message}</p> : null}
+                    {error ? <p className="text-sm text-[#a1392b]">{error}</p> : null}
+                    <button className="mt-2 inline-flex w-full items-center justify-center h-12 border border-ink px-6 text-xs font-semibold uppercase tracking-[0.2em] text-ink transition-colors duration-500 hover:bg-ink hover:text-ivory disabled:opacity-60" type="button" onClick={() => void handlePasswordSave()} disabled={savingPassword}>
                       {savingPassword ? "Saving..." : hasPassword ? "Change password" : "Set password"}
                     </button>
                   </div>
                 </div>
-                <button className="mt-6 inline-flex w-full items-center justify-center rounded-full border border-black px-6 py-3 text-xs font-semibold uppercase tracking-widest text-black transition hover:bg-black hover:text-white" type="button" onClick={() => void signOut()}>
+                <button className="mt-6 inline-flex w-full items-center justify-center h-12 border border-ink px-6 text-xs font-semibold uppercase tracking-[0.2em] text-ink transition-colors duration-500 hover:bg-ink hover:text-ivory" type="button" onClick={() => void signOut()}>
                   Sign out
                 </button>
               </aside>

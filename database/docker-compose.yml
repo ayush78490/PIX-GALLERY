@@ -1,0 +1,38 @@
+# Local development services. Production uses Supabase (managed Postgres),
+# so only the database is mirrored here, pinned to the Postgres major version
+# Supabase runs. The app talks to the DB through Prisma only, so a plain
+# Postgres is enough: no Supabase auth/storage services are needed locally.
+name: pixgallery
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: pixgallery
+    ports:
+      - "54332:5432" # avoids 5432 (native Postgres) and 54322 (Supabase CLI)
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d pixgallery"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Catches outgoing email (OTP codes) so nothing is sent for real.
+  # Inbox UI: http://localhost:8025
+  mail:
+    image: axllent/mailpit:v1.21
+    restart: unless-stopped
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+volumes:
+  db-data:

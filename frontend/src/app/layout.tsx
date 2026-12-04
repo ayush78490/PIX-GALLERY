@@ -1,22 +1,35 @@
-import type { Metadata } from "next";
-import { Manrope, Playfair_Display } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Cormorant_Garamond, Manrope } from "next/font/google";
+import HydrationMarker from "@/components/HydrationMarker";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
 import "./globals.css";
 
-const playfair = Playfair_Display({
+const display = Cormorant_Garamond({
   variable: "--font-display",
   subsets: ["latin"],
+  weight: ["300", "400", "500", "600"],
+  style: ["normal", "italic"],
+  display: "swap",
 });
 
-const manrope = Manrope({
+const body = Manrope({
   variable: "--font-body",
   subsets: ["latin"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "Pixgallery",
-  description: "Photo galleries, bookings, and events powered by Google Drive.",
+  title: {
+    default: "PixGallery — Photography, thoughtfully curated",
+    template: "%s · PixGallery",
+  },
+  description:
+    "Discover exceptional photographers, explore curated visual stories, and experience photography beyond the ordinary.",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#f7f5f0",
 };
 
 export default function RootLayout({
@@ -25,17 +38,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      className={`${playfair.variable} ${manrope.variable} h-full antialiased`}
-      suppressHydrationWarning
-    >
-      <body
-        className="min-h-full flex flex-col bg-[#f9f9f7] text-[#1a1c1b]"
-        suppressHydrationWarning
-      >
+    <html lang="en" className={`${display.variable} ${body.variable} h-full antialiased`} suppressHydrationWarning>
+      <body className="flex min-h-full flex-col bg-ivory text-ink" suppressHydrationWarning>
+        <noscript>
+          <style>{`.reveal,.fade-img{opacity:1!important;transform:none!important}`}</style>
+        </noscript>
+        <HydrationMarker />
         <SiteHeader />
-        {children}
+        <div id="main" className="flex flex-1 flex-col">
+          {children}
+        </div>
         <SiteFooter />
       </body>
     </html>

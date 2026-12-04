@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import AuthShell from "@/components/AuthShell";
 import Button from "@/components/Button";
 import { backendUrl, googleSignInUrl, setStoredAuthToken } from "@/lib/auth-client";
+import { poolImage } from "@/lib/showcase";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -81,115 +83,103 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="relative flex-1 overflow-hidden bg-[radial-gradient(circle_at_top_left,_rgba(255,255,255,0.95),_rgba(249,249,247,1)_38%,_rgba(235,231,224,1)_100%)]">
-      <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(0,0,0,0.02)_25%,transparent_25%,transparent_50%,rgba(0,0,0,0.02)_50%,rgba(0,0,0,0.02)_75%,transparent_75%,transparent)] bg-[length:28px_28px] opacity-30" />
-      <section className="relative mx-auto grid min-h-[calc(100vh-72px)] w-full max-w-7xl items-center gap-10 px-4 py-10 sm:px-6 lg:grid-cols-[1.1fr_0.9fr] lg:px-8">
-        <div className="hidden rounded-[2rem] border border-[#c4c7c7]/70 bg-[#1f2024] p-10 text-white shadow-[0_30px_100px_rgba(0,0,0,0.16)] lg:flex lg:min-h-[720px] lg:flex-col lg:justify-between">
-          <div className="max-w-xl">
-            <p className="text-xs uppercase tracking-[0.35em] text-white/55">pixGallery access</p>
-            <h1 className="mt-6 max-w-lg text-5xl leading-[0.95] text-white xl:text-6xl">Welcome back.</h1>
-            <p className="mt-5 max-w-lg text-sm leading-7 text-white/72">
-              Sign in to manage galleries, track bookings, and keep your photography workflow in one place.
-            </p>
-          </div>
+    <AuthShell
+      image={poolImage("noirPortrait", 1600)}
+      imageAlt="Editorial portrait in low light"
+      kicker="PixGallery access"
+      quote={
+        <>
+          Welcome <span className="serif-italic text-bronze-soft">back.</span>
+        </>
+      }
+    >
+      <p className="eyebrow text-bronze">Sign in</p>
+      <h1 className="display-md mt-5">
+        Good to see you <span className="serif-italic">again.</span>
+      </h1>
+      <p className="mt-5 text-sm leading-relaxed text-muted">
+        Manage galleries, track bookings and keep your photography in one place.
+      </p>
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            {[
-              ["Secure access", "Email verification keeps accounts protected."],
-              ["Google login", "Use your Google account for a faster sign-in."],
-              ["Profile tools", "Set password, verify email, and update details."],
-            ].map(([title, description]) => (
-              <div key={title} className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur">
-                <p className="text-sm font-medium text-white">{title}</p>
-                <p className="mt-2 text-xs leading-6 text-white/65">{description}</p>
-              </div>
-            ))}
-          </div>
+      <form className="mt-12 grid gap-8" onSubmit={handleSubmit}>
+        <div>
+          <label htmlFor="login-email" className="field-label">
+            Email address
+          </label>
+          <input
+            id="login-email"
+            className="field"
+            placeholder="studio@example.com"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
         </div>
 
-        <div className="mx-auto w-full max-w-[460px] rounded-[2rem] border border-[#c4c7c7]/70 bg-white/90 p-6 shadow-[0_24px_80px_rgba(26,28,27,0.12)] backdrop-blur sm:p-8">
-          <div className="mb-8 text-center lg:text-left">
-            <p className="text-xs uppercase tracking-[0.35em] text-[#747878]">Sign in</p>
-            <h2 className="mt-3 text-3xl">Welcome back</h2>
-            <p className="mt-3 text-sm leading-6 text-[#444748]">
-              Enter your email and password, or continue with Google to access your account.
-            </p>
-          </div>
-
-          <form className="space-y-4" onSubmit={handleSubmit}>
-            <div>
-              <label className="text-xs uppercase tracking-widest text-[#444748]">Email address</label>
-              <input
-                className="mt-2 w-full rounded-2xl border border-[#c4c7c7]/70 bg-[#fbfbf9] px-4 py-3 text-sm outline-none transition placeholder:text-[#9a9d9b] focus:border-black"
-                placeholder="studio@example.com"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-            </div>
-
-            <div>
-              <div className="mb-2 flex items-center justify-between gap-4">
-                <label className="text-xs uppercase tracking-widest text-[#444748]">Password</label>
-                <Link className="text-xs text-[#747878] transition hover:text-black" href="/auth/register">
-                  Need an account?
-                </Link>
-              </div>
-              <input
-                className="w-full rounded-2xl border border-[#c4c7c7]/70 bg-[#fbfbf9] px-4 py-3 text-sm outline-none transition placeholder:text-[#9a9d9b] focus:border-black"
-                placeholder="••••••••"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </div>
-
-            {error ? (
-              <p className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                {error}
-              </p>
-            ) : null}
-
-            <Button className="w-full py-3 text-sm" type="submit">
-              {loading ? "Signing in..." : "Log in"}
-            </Button>
-
-            {needsVerification ? (
-              <button
-                className="w-full rounded-full border border-black px-6 py-3 text-xs font-semibold uppercase tracking-widest text-black transition hover:bg-black hover:text-white disabled:opacity-60"
-                type="button"
-                onClick={() => void handleResendVerification()}
-                disabled={resending || !email}
-              >
-                {resending ? "Resending..." : "Resend verification code"}
-              </button>
-            ) : null}
-
-            <div className="relative py-2">
-              <div className="absolute inset-x-0 top-1/2 h-px bg-[#e4e0d8]" />
-              <span className="relative mx-auto block w-fit bg-white/90 px-3 text-xs uppercase tracking-[0.3em] text-[#747878]">
-                Or
-              </span>
-            </div>
-
-            <Button className="w-full gap-3 border border-[#c4c7c7]/70 bg-[#fbfbf9] text-black hover:bg-[#f3f1ec]" variant="inverse" href={googleSignInUrl()}>
-              <span className="flex h-5 w-5 items-center justify-center rounded-full border border-[#d2d2d2] bg-white text-[11px] font-bold text-[#4285f4]">
-                G
-              </span>
-              Sign in with Google
-            </Button>
-          </form>
-
-          <div className="mt-6 text-center text-sm text-[#747878]">
-            Don&apos;t have an account?{" "}
-            <Link className="font-medium text-black underline-offset-4 hover:underline" href="/auth/register">
-              Sign up
+        <div>
+          <div className="flex items-center justify-between gap-4">
+            <label htmlFor="login-password" className="field-label">
+              Password
+            </label>
+            <Link className="text-xs text-muted transition hover:text-ink" href="/auth/register">
+              Need an account?
             </Link>
           </div>
+          <input
+            id="login-password"
+            className="field"
+            placeholder="••••••••"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
         </div>
-      </section>
-    </main>
+
+        {error ? (
+          <p role="alert" className="border-l-2 border-[#a1392b] bg-[#a1392b]/5 px-4 py-3 text-sm text-[#a1392b]">
+            {error}
+          </p>
+        ) : null}
+
+        <div className="grid gap-3">
+          <Button className="w-full" type="submit" size="lg" disabled={loading}>
+            {loading ? "Signing in…" : "Sign in"}
+          </Button>
+
+          {needsVerification ? (
+            <Button className="w-full" variant="outline" onClick={() => void handleResendVerification()} disabled={resending || !email}>
+              {resending ? "Resending…" : "Resend verification code"}
+            </Button>
+          ) : null}
+        </div>
+
+        <div className="flex items-center gap-4 text-xs uppercase tracking-[0.2em] text-muted">
+          <span className="h-px flex-1 bg-ink/10" />
+          or
+          <span className="h-px flex-1 bg-ink/10" />
+        </div>
+
+        <Button className="w-full" variant="outline" size="lg" href={googleSignInUrl()}>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24">
+            <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.7Z" />
+            <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1A12 12 0 0 0 12 24Z" />
+            <path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8l4-3.1Z" />
+            <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9Z" />
+          </svg>
+          Continue with Google
+        </Button>
+      </form>
+
+      <p className="mt-10 text-center text-sm text-muted">
+        Don&apos;t have an account?{" "}
+        <Link className="text-ink underline underline-offset-4" href="/auth/register">
+          Create one
+        </Link>
+      </p>
+    </AuthShell>
   );
 }

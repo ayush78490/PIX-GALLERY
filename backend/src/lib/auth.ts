@@ -3,8 +3,35 @@ import Google from "next-auth/providers/google";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { prisma } from "./prisma";
 
+/**
+ * Google often leaves `picture` out of the ID token even with the `profile`
+ * scope, but the userinfo endpoint still returns it. Never throws: a missing
+ * avatar must not block sign-in.
+ */
+async function getGooglePicture(
+  fromIdToken: unknown,
+  accessToken: string | undefined,
+): Promise<string | null> {
+  if (typeof fromIdToken === "string" && fromIdToken) return fromIdToken;
+  if (!accessToken) return null;
+  try {
+    const res = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return null;
+    const info = (await res.json()) as { picture?: unknown };
+    return typeof info.picture === "string" && info.picture ? info.picture : null;
+  } catch (error) {
+    console.warn("[auth] could not fetch Google picture", error);
+    return null;
+  }
+}
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  adapter: PrismaAdapter(prisma),
+  // The adapter's types target @prisma/client; our client comes from the
+  // newer `prisma-client` generator. Same runtime API, so the cast is safe.
+  adapter: PrismaAdapter(prisma as unknown as Parameters<typeof PrismaAdapter>[0]),
   pages: {
     signIn: "/auth/signin",
   },
@@ -43,19 +70,35 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
       return baseUrl;
     },
-    async jwt({ token, user, account }) {
+    async jwt({ token, user, account, profile }) {
       try {
         if (user) {
           token.id = user.id;
           token.role = (user as { role?: string }).role;
         }
         if (account?.provider === "google" && token.email) {
-          const dbUser = await prisma.user.findUnique({
+          let dbUser = await prisma.user.findUnique({
             where: { email: token.email },
           });
           if (dbUser) {
+            // When Google is linked to an existing (email-registered) user,
+            // the adapter doesn't copy Google's picture or id onto the user.
+            // Fill them in, but never overwrite an avatar the user uploaded.
+            const googlePicture = dbUser.image
+              ? null
+              : await getGooglePicture(profile?.picture, account.access_token);
+            const updates: { image?: string; googleId?: string } = {};
+            if (!dbUser.image && googlePicture) updates.image = googlePicture;
+            if (!dbUser.googleId) updates.googleId = account.providerAccountId;
+            if (Object.keys(updates).length > 0) {
+              dbUser = await prisma.user.update({
+                where: { id: dbUser.id },
+                data: updates,
+              });
+            }
             token.id = dbUser.id;
             token.role = dbUser.role;
+            token.picture = dbUser.image;
           }
         }
         return token;

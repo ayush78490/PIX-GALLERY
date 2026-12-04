@@ -19,14 +19,14 @@ export default function AdminUsersPage() {
         {users.map((user) => (
           <article
             key={user.name}
-            className="rounded-2xl border border-[#c4c7c7]/60 bg-white p-6"
+            className="border-t border-ink/15 pt-6"
           >
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-lg">{user.name}</h2>
-                <p className="mt-2 text-sm text-[#444748]">{user.role}</p>
+                <h2 className="font-display text-2xl">{user.name}</h2>
+                <p className="mt-2 text-sm text-ink/75">{user.role}</p>
               </div>
-              <span className="text-xs uppercase tracking-widest text-[#747878]">
+              <span className="text-xs uppercase tracking-widest text-muted">
                 {user.status}
               </span>
             </div>

@@ -20,9 +20,9 @@ export default function AdminSettingsPage() {
         {toggles.map((label) => (
           <div
             key={label}
-            className="flex items-center justify-between rounded-2xl border border-[#c4c7c7]/60 bg-white px-6 py-5"
+            className="flex items-center justify-between border-t border-ink/15 pt-6 px-6 py-5"
           >
-            <span className="text-sm text-[#444748]">{label}</span>
+            <span className="text-sm text-ink/75">{label}</span>
             <Button variant="outline" size="sm">
               Toggle
             </Button>

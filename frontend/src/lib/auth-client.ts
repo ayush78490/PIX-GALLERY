@@ -81,9 +81,28 @@ export async function getSession(): Promise<AuthSession | null> {
   return session.user ? session : null;
 }
 
+/**
+ * fetch() against the backend carrying whichever credential the user has:
+ * the bearer token from email login and/or the NextAuth cookie from Google.
+ */
+export function authFetch(path: string, init: RequestInit = {}) {
+  const token = getStoredAuthToken();
+  const headers = new Headers(init.headers);
+  if (token && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  return fetch(`${backendUrl}${path}`, {
+    ...init,
+    headers,
+    credentials: "include",
+    cache: "no-store",
+  });
+}
+
 export function googleSignInUrl(callbackPath = "/profile") {
   const callbackUrl = encodeURIComponent(`http://localhost:3000${callbackPath}`);
-  return `${backendUrl}/auth/signin?callbackUrl=${callbackUrl}`;
+  // Goes straight to Google's consent screen (no intermediate sign-in page).
+  return `${backendUrl}/auth/google?callbackUrl=${callbackUrl}`;
 }
 
 export async function signOut() {

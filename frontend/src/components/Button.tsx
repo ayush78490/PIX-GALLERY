@@ -1,26 +1,31 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { MouseEventHandler, ReactNode } from "react";
 
 type ButtonProps = {
   children: ReactNode;
   href?: string;
-  variant?: "primary" | "outline" | "inverse" | "outlineLight";
+  variant?: "primary" | "outline" | "inverse" | "outlineLight" | "ghost";
   size?: "sm" | "md" | "lg";
   className?: string;
   type?: "button" | "submit" | "reset";
+  disabled?: boolean;
+  onClick?: MouseEventHandler<HTMLButtonElement>;
+  external?: boolean;
+  "aria-label"?: string;
 };
 
 const variantClasses: Record<NonNullable<ButtonProps["variant"]>, string> = {
-  primary: "bg-black text-white hover:bg-black/90",
-  outline: "border border-black text-black hover:bg-black hover:text-white",
-  inverse: "bg-white text-black hover:bg-white/90",
-  outlineLight: "border border-white/60 text-white hover:bg-white hover:text-black",
+  primary: "bg-ink text-ivory hover:bg-black",
+  outline: "border border-ink/80 text-ink hover:bg-ink hover:text-ivory",
+  inverse: "bg-ivory text-ink hover:bg-white",
+  outlineLight: "border border-white/50 text-white hover:border-white hover:bg-white hover:text-ink",
+  ghost: "text-ink hover:bg-ink/5",
 };
 
 const sizeClasses: Record<NonNullable<ButtonProps["size"]>, string> = {
-  sm: "px-5 py-2",
-  md: "px-6 py-3",
-  lg: "px-8 py-3",
+  sm: "h-10 px-5 text-[0.6875rem]",
+  md: "h-12 px-7 text-xs",
+  lg: "h-14 px-9 text-xs",
 };
 
 export default function Button({
@@ -30,9 +35,15 @@ export default function Button({
   size = "md",
   className = "",
   type = "button",
+  disabled = false,
+  onClick,
+  external = false,
+  "aria-label": ariaLabel,
 }: ButtonProps) {
   const styles = [
-    "inline-flex items-center justify-center rounded-full text-xs font-semibold uppercase tracking-widest transition",
+    "group/button relative inline-flex select-none items-center justify-center gap-3 overflow-hidden font-semibold uppercase tracking-[0.2em]",
+    "transition-[background-color,color,border-color,transform] duration-500 ease-editorial active:scale-[0.98]",
+    "disabled:pointer-events-none disabled:opacity-50",
     variantClasses[variant],
     sizeClasses[size],
     className,
@@ -41,15 +52,22 @@ export default function Button({
     .join(" ");
 
   if (href) {
+    if (external) {
+      return (
+        <a className={styles} href={href} target="_blank" rel="noopener noreferrer" aria-label={ariaLabel}>
+          {children}
+        </a>
+      );
+    }
     return (
-      <Link className={styles} href={href}>
+      <Link className={styles} href={href} aria-label={ariaLabel}>
         {children}
       </Link>
     );
   }
 
   return (
-    <button className={styles} type={type}>
+    <button className={styles} type={type} disabled={disabled} onClick={onClick} aria-label={ariaLabel}>
       {children}
     </button>
   );

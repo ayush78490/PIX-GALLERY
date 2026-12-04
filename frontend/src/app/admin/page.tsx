@@ -30,7 +30,7 @@ export default function AdminPage() {
           <Link
             key={link.href}
             href={link.href}
-            className="rounded-2xl border border-[#c4c7c7]/60 bg-white px-5 py-4 text-sm"
+            className="border-t border-ink/15 py-4 transition-colors hover:text-bronze text-sm"
           >
             {link.label}
           </Link>

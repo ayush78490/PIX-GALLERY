@@ -1,37 +1,80 @@
 import Link from "next/link";
 import Container from "@/components/Container";
+import Logo from "@/components/Logo";
 
-const footerLinks = [
-  { href: "/galleries", label: "Galleries" },
-  { href: "/photographers", label: "Photographers" },
-  { href: "/events", label: "Events" },
-  { href: "/bookings", label: "Bookings" },
-  { href: "/notifications", label: "Notifications" },
+const COLUMNS = [
+  {
+    title: "Explore",
+    links: [
+      { href: "/discover", label: "Discover" },
+      { href: "/photographers", label: "Photographers" },
+      { href: "/galleries", label: "Collections" },
+      { href: "/events", label: "Events" },
+    ],
+  },
+  {
+    title: "Work with us",
+    links: [
+      { href: "/bookings", label: "Book a photographer" },
+      { href: "/auth/register?role=photographer", label: "Become a photographer" },
+      { href: "/onboarding", label: "Studio onboarding" },
+      { href: "/dashboard", label: "Studio dashboard" },
+    ],
+  },
+  {
+    title: "PixGallery",
+    links: [
+      { href: "/about", label: "About" },
+      { href: "/contact", label: "Contact" },
+      { href: "/privacy", label: "Privacy" },
+      { href: "/terms", label: "Terms" },
+    ],
+  },
 ];
 
 export default function SiteFooter() {
   return (
-    <footer className="border-t border-[#c4c7c7]/60 bg-white">
-      <Container className="py-10">
-        <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-          <div>
-            <p className="text-lg font-[var(--font-display)]">pixGallery</p>
-            <p className="mt-2 text-sm text-[#444748]">
-              Editorial galleries, client delivery, and bookings powered by
-              Google Drive.
+    <footer className="bg-noir text-ivory">
+      <Container size="wide" className="pb-10 pt-24 md:pt-32">
+        <div className="grid gap-16 lg:grid-cols-12">
+          <div className="lg:col-span-5">
+            <Logo />
+            <p className="mt-8 max-w-sm font-display text-3xl font-light leading-tight text-ivory/90">
+              A home for photography that is made with <span className="serif-italic text-bronze-soft">intention</span>.
+            </p>
+            <p className="mt-6 max-w-sm text-sm leading-relaxed text-ivory/55">
+              Curated galleries, exceptional photographers and private client delivery — synced straight from Google Drive.
             </p>
           </div>
-          <div className="flex flex-wrap gap-4 text-sm text-[#444748]">
-            {footerLinks.map((link) => (
-              <Link key={link.href} className="hover:text-black" href={link.href}>
-                {link.label}
-              </Link>
+
+          <div className="grid grid-cols-2 gap-10 sm:grid-cols-3 lg:col-span-7">
+            {COLUMNS.map((column) => (
+              <div key={column.title}>
+                <p className="eyebrow text-ivory/45">{column.title}</p>
+                <ul className="mt-6 space-y-3.5">
+                  {column.links.map((link) => (
+                    <li key={link.href}>
+                      <Link href={link.href} className="link-underline text-sm text-ivory/80 transition-colors hover:text-ivory">
+                        {link.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ))}
           </div>
         </div>
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#c4c7c7]/60 pt-6 text-xs uppercase tracking-widest text-[#747878]">
-          <span>Pixgallery Studio Suite</span>
-          <span>May 2026</span>
+
+        <p
+          aria-hidden="true"
+          className="pointer-events-none mt-24 select-none whitespace-nowrap font-display text-[19vw] font-light leading-[0.8] tracking-[-0.05em] text-ivory/[0.06] md:mt-32"
+        >
+          Pix<span className="serif-italic">Gallery</span>
+        </p>
+
+        <div className="mt-8 flex flex-col gap-4 border-t border-ivory/10 pt-8 text-xs text-ivory/45 sm:flex-row sm:items-center sm:justify-between">
+          <p>© {new Date().getFullYear()} PixGallery. All photographs remain the property of their authors.</p>
+          <p className="eyebrow">Curated visual stories</p>
         </div>
       </Container>
     </footer>

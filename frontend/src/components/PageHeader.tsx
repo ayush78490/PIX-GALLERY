@@ -3,43 +3,48 @@ import type { ReactNode } from "react";
 type PageHeaderProps = {
   eyebrow?: string;
   title: string;
+  /** Optional italic serif accent rendered after the title. */
+  accent?: string;
   description?: string;
   actions?: ReactNode;
   align?: "left" | "center";
+  size?: "lg" | "md";
 };
 
 export default function PageHeader({
   eyebrow,
   title,
+  accent,
   description,
   actions,
   align = "left",
+  size = "md",
 }: PageHeaderProps) {
-  const isCentered = align === "center";
+  const centered = align === "center";
 
   return (
-    <header
-      className={`mb-12 ${isCentered ? "text-center" : "text-left"}`}
-    >
-      {eyebrow ? (
-        <p className="text-xs uppercase tracking-[0.2em] text-[#715b3b]">
-          {eyebrow}
-        </p>
-      ) : null}
+    <header className={`mb-14 md:mb-20 ${centered ? "text-center" : ""}`}>
+      {eyebrow ? <p className="eyebrow text-bronze">{eyebrow}</p> : null}
       <div
-        className={`mt-2 flex flex-col gap-4 ${
-          isCentered ? "items-center" : "items-start"
-        } md:flex-row md:items-end md:justify-between`}
+        className={`mt-5 flex flex-col gap-8 ${centered ? "items-center" : "md:flex-row md:items-end md:justify-between"}`}
       >
-        <div>
-          <h1 className="text-4xl">{title}</h1>
+        <div className={centered ? "max-w-4xl" : "max-w-4xl"}>
+          <h1 className={size === "lg" ? "display-lg" : "display-md"}>
+            {title}
+            {accent ? (
+              <>
+                {" "}
+                <span className="serif-italic text-bronze">{accent}</span>
+              </>
+            ) : null}
+          </h1>
           {description ? (
-            <p className="mt-3 max-w-2xl text-sm text-[#444748]">
+            <p className={`mt-6 max-w-xl text-base leading-relaxed text-muted ${centered ? "mx-auto" : ""}`}>
               {description}
             </p>
           ) : null}
         </div>
-        {actions ? <div className="mt-4 md:mt-0">{actions}</div> : null}
+        {actions ? <div className="flex shrink-0 flex-wrap gap-3">{actions}</div> : null}
       </div>
     </header>
   );

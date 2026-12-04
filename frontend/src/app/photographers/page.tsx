@@ -1,108 +1,53 @@
+import type { Metadata } from "next";
+import Button from "@/components/Button";
 import Container from "@/components/Container";
-import Section from "@/components/Section";
-import PhotographerProfileCard from "@/components/PhotographerProfileCard";
-import { backendUrl } from "@/lib/auth-client";
+import PhotographersBrowser from "@/components/PhotographersBrowser";
+import { getAllPhotographers } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-type ApiProfile = {
-  displayName?: string | null;
-  bio?: string | null;
-  servicesOffered?: string | null;
-  user?: {
-    name?: string | null;
-    image?: string | null;
-  } | null;
+export const metadata: Metadata = {
+  title: "Photographers",
+  description: "Discover the visionaries capturing extraordinary moments.",
 };
-
-type PhotographerCard = {
-  name: string;
-  image: string;
-  email?: string | null;
-  phone?: string | null;
-  website?: string | null;
-  address?: string | null;
-};
-
-const FALLBACK_IMAGE =
-  "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=1200&q=80";
-
-async function getPhotographers(): Promise<PhotographerCard[]> {
-  try {
-    const response = await fetch(`${backendUrl}/api/profiles`, { cache: "no-store" });
-    if (!response.ok) {
-      return [];
-    }
-
-    const payload = (await response.json()) as { ok?: boolean; data?: ApiProfile[] };
-    const rows = Array.isArray(payload.data) ? payload.data : [];
-
-    return rows.map((profile, index) => {
-      const name = profile.displayName?.trim() || profile.user?.name?.trim() || `Photographer ${index + 1}`;
-      const image = profile.user?.image || FALLBACK_IMAGE;
-
-      return {
-        name,
-        image,
-        email: (profile as { contactEmail?: string | null }).contactEmail ?? null,
-        phone: (profile as { contactPhone?: string | null }).contactPhone ?? null,
-        website:
-          (
-            profile as {
-              user?: { organization?: { website?: string | null } | null } | null;
-            }
-          ).user?.organization?.website ?? null,
-        address:
-          (
-            profile as {
-              user?: { organization?: { address?: string | null } | null } | null;
-            }
-          ).user?.organization?.address ?? null,
-      };
-    });
-  } catch {
-    return [];
-  }
-}
 
 export default async function PhotographersPage() {
-  const photographers = await getPhotographers();
+  const photographers = await getAllPhotographers();
 
   return (
-    <main className="flex-1">
-      <Section>
-        <Container>
-          <header className="mb-12">
-            <p className="text-xs uppercase tracking-[0.2em] text-[#715b3b]">
-              Artist roster
-            </p>
-            <h1 className="mt-2 text-4xl">Photographers</h1>
-            <p className="mt-3 text-sm text-[#444748]">
-              Explore editorial portfolios and book your next session.
-            </p>
-          </header>
-          <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-            {photographers.length === 0 ? (
-              <p className="text-sm text-[#444748]">No photographers found in database.</p>
-            ) : null}
-            {photographers.map((photographer) => (
-              <PhotographerProfileCard
-                key={`${photographer.name}-${photographer.email ?? "no-email"}`}
-                href={`/photographers/${encodeURIComponent(photographer.name)}`}
-                data={{
-                  image: photographer.image,
-                  phone: photographer.phone,
-                  email: photographer.email,
-                  website: photographer.website,
-                  address: photographer.address,
-                  username: photographer.name,
-                }}
-              />
-            ))}
+    <main className="flex-1 pb-28">
+      <Container className="pt-16 md:pt-24">
+        <header className="grid gap-10 border-b border-ink/10 pb-14 md:grid-cols-12 md:items-end md:pb-20">
+          <div className="md:col-span-8">
+            <p className="eyebrow text-bronze">The roster</p>
+            <h1 className="display-xl mt-6">
+              The artists behind the <span className="serif-italic">lens.</span>
+            </h1>
           </div>
-        </Container>
-      </Section>
+          <div className="md:col-span-4">
+            <p className="text-base leading-relaxed text-muted">
+              Discover the visionaries capturing extraordinary moments — then book them directly for your own.
+            </p>
+            <p className="tabular mt-6 text-xs uppercase tracking-[0.18em] text-muted">{photographers.length} photographers</p>
+          </div>
+        </header>
+
+        <div className="mt-10">
+          <PhotographersBrowser photographers={photographers} />
+        </div>
+
+        <aside className="mt-28 grid gap-8 bg-noir p-8 text-ivory md:grid-cols-12 md:items-center md:p-14">
+          <h2 className="font-display text-4xl font-light leading-tight md:col-span-8 md:text-5xl">
+            Your vision deserves an <span className="serif-italic text-bronze-soft">audience.</span>
+          </h2>
+          <div className="md:col-span-4 md:text-right">
+            <Button href="/auth/register?role=photographer" variant="inverse">
+              Join PixGallery
+            </Button>
+          </div>
+        </aside>
+      </Container>
     </main>
   );
 }

@@ -4,15 +4,13 @@ type SectionProps = {
   children: ReactNode;
   className?: string;
   padded?: boolean;
+  id?: string;
+  "aria-labelledby"?: string;
 };
 
-export default function Section({
-  children,
-  className = "",
-  padded = true,
-}: SectionProps) {
+export default function Section({ children, className = "", padded = true, id, ...rest }: SectionProps) {
   return (
-    <section className={`${padded ? "py-16" : ""} ${className}`.trim()}>
+    <section id={id} aria-labelledby={rest["aria-labelledby"]} className={`${padded ? "py-20 md:py-28" : ""} ${className}`.trim()}>
       {children}
     </section>
   );

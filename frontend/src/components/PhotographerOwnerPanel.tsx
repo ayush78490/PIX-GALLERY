@@ -1,9 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import Button from "@/components/Button";
-import InfoCard from "@/components/InfoCard";
 import { backendUrl, getSession, type AuthSession } from "@/lib/auth-client";
 
 type PhotographerOwnerPanelProps = {
@@ -133,73 +131,76 @@ export default function PhotographerOwnerPanel({ photographerId }: PhotographerO
   }
 
   return (
-    <section className="mb-20 grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
-      <InfoCard title="Edit your profile" meta="Owner only">
-        <form className="grid gap-4" onSubmit={handleSave}>
-          <div className="flex items-center gap-4">
+    <section aria-labelledby="owner-panel-title" className="mt-16 grid gap-12 border border-ink/10 bg-stone/60 p-6 md:p-10 lg:grid-cols-[1.3fr_0.7fr]">
+      <div>
+        <p className="eyebrow text-bronze">Owner only</p>
+        <h2 id="owner-panel-title" className="mt-3 font-display text-3xl">
+          Edit your <span className="serif-italic">profile</span>
+        </h2>
+        <form className="mt-8 grid gap-6" onSubmit={handleSave}>
+          <div className="flex items-center gap-5">
             {preview ? (
-              <img className="h-16 w-16 rounded-full object-cover" src={preview} alt={name || "Profile photo"} />
+              // eslint-disable-next-line @next/next/no-img-element
+              <img className="h-20 w-20 rounded-full object-cover" src={preview} alt={name || "Profile photo"} />
             ) : (
-              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-black text-xl text-white">
+              <div className="flex h-20 w-20 items-center justify-center rounded-full bg-ink font-display text-3xl text-ivory">
                 {(name || "P").charAt(0).toUpperCase()}
               </div>
             )}
             <div>
-              <p className="text-sm font-semibold text-black">Profile photo</p>
-              <p className="text-xs text-[#747878]">Choose a photo from your device to replace the current avatar.</p>
+              <label htmlFor="owner-photo" className="inline-flex cursor-pointer border-b border-ink pb-0.5 text-sm hover:text-bronze">
+                Choose a new photo
+              </label>
+              <input
+                id="owner-photo"
+                className="sr-only"
+                type="file"
+                accept="image/*"
+                onChange={(event) => {
+                  void handleImageUpload(event);
+                }}
+              />
+              <p className="mt-2 text-xs text-muted">If you don&apos;t choose a file, your current avatar stays unchanged.</p>
             </div>
           </div>
 
-          <input
-            className="rounded-xl border border-[#c4c7c7]/60 px-4 py-3 text-sm outline-none focus:border-black"
-            placeholder="Rename your profile"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
+          <div>
+            <label htmlFor="owner-name" className="field-label">
+              Display name
+            </label>
+            <input id="owner-name" className="field" placeholder="Rename your profile" value={name} onChange={(event) => setName(event.target.value)} />
+          </div>
 
-          <input
-            className="rounded-xl border border-[#c4c7c7]/60 px-4 py-3 text-sm outline-none focus:border-black"
-            type="file"
-            accept="image/*"
-            onChange={(event) => {
-              void handleImageUpload(event);
-            }}
-          />
+          <div role="status" aria-live="polite">
+            {message ? <p className="text-sm text-[#3f6b4a]">{message}</p> : null}
+            {error ? <p className="text-sm text-[#a1392b]">{error}</p> : null}
+          </div>
 
-          <p className="text-xs text-[#747878]">
-            If you do not choose a local file, your existing avatar stays unchanged.
-          </p>
-
-          {message ? <p className="text-sm text-green-700">{message}</p> : null}
-          {error ? <p className="text-sm text-red-700">{error}</p> : null}
-
-          <button
-            className="inline-flex items-center justify-center rounded-full border border-black px-6 py-3 text-xs font-semibold uppercase tracking-widest text-black transition hover:bg-black hover:text-white disabled:opacity-60"
-            type="submit"
-            disabled={saving}
-          >
-            {saving ? "Saving..." : "Save changes"}
-          </button>
-        </form>
-      </InfoCard>
-
-      <InfoCard title="Portfolio" meta="Collections">
-        <div className="space-y-4">
-          <p>Manage your portfolio galleries and curated sets from the gallery area.</p>
-          <div className="flex flex-wrap gap-3">
-            <Button href="/galleries" variant="outline" size="sm">
-              Manage portfolio
-            </Button>
-            <Button href="/profile" variant="outline" size="sm">
-              Account settings
+          <div>
+            <Button type="submit" disabled={saving}>
+              {saving ? "Saving…" : "Save changes"}
             </Button>
           </div>
-          <p className="text-xs text-[#747878]">
-            Portfolio uploads are organized in galleries, while your name and profile
-            photo update here.
-          </p>
+        </form>
+      </div>
+
+      <div className="border-t border-ink/10 pt-8 lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0">
+        <p className="eyebrow text-muted">Your studio</p>
+        <p className="mt-4 text-sm leading-relaxed text-ink/75">
+          Publish new galleries from Google Drive, manage bookings and update your business details.
+        </p>
+        <div className="mt-8 grid gap-3">
+          <Button href="/events/new" size="sm">
+            New gallery
+          </Button>
+          <Button href="/dashboard" variant="outline" size="sm">
+            Studio dashboard
+          </Button>
+          <Button href="/profile" variant="outline" size="sm">
+            Account settings
+          </Button>
         </div>
-      </InfoCard>
+      </div>
     </section>
   );
 }

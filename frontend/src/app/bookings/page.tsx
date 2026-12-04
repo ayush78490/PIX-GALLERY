@@ -1,107 +1,58 @@
-import Button from "@/components/Button";
+import type { Metadata } from "next";
+import BookingFlow from "@/components/BookingFlow";
 import Container from "@/components/Container";
-import Section from "@/components/Section";
+import FadeImage from "@/components/FadeImage";
+import { getMemberPhotographers } from "@/lib/api";
+import { toSlug } from "@/lib/format";
+import { poolImage, showcasePhotographers } from "@/lib/showcase";
 
-export default function BookingsPage() {
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Book a photographer",
+  description: "Request a booking with a PixGallery photographer.",
+};
+
+type BookingsPageProps = {
+  searchParams: Promise<{ photographer?: string | string[] }>;
+};
+
+export default async function BookingsPage({ searchParams }: BookingsPageProps) {
+  const [{ photographer }, members] = await Promise.all([searchParams, getMemberPhotographers()]);
+  const requested = toSlug(decodeURIComponent((Array.isArray(photographer) ? photographer[0] : photographer) ?? ""));
+  const bookable = members.filter((m) => m.userId);
+  const showcaseRequest =
+    requested && !bookable.some((m) => m.slug === requested) ? (showcasePhotographers.find((p) => p.slug === requested) ?? null) : null;
+
   return (
     <main className="flex-1">
-      <Section>
-        <Container>
-          <header className="mb-12">
-            <p className="text-xs uppercase tracking-[0.2em] text-[#715b3b]">
-              Inquiry
-            </p>
-            <h1 className="mt-2 text-4xl">Secure your date</h1>
-            <p className="mt-4 max-w-2xl text-sm text-[#444748]">
-              Editorial photography tailored to your brand. Select availability and
-              share your event details.
+      <section className="grid lg:min-h-[calc(100svh-76px)] lg:grid-cols-12">
+        <div className="relative hidden bg-noir lg:col-span-4 lg:block">
+          <div className="sticky top-16 h-[calc(100svh-4rem)] overflow-hidden">
+            <FadeImage src={poolImage("rings", 1400)} alt="" sizes="33vw" />
+            <div className="absolute inset-0 bg-gradient-to-t from-noir/85 via-noir/10 to-transparent" />
+            <div className="absolute inset-x-0 bottom-0 p-10 text-ivory">
+              <p className="eyebrow text-ivory/60">Commission</p>
+              <p className="mt-4 font-display text-4xl font-light leading-tight">
+                Booking a photographer should feel as <span className="serif-italic text-bronze-soft">considered</span> as the work.
+              </p>
+            </div>
+          </div>
+        </div>
+        <Container className="py-16 md:py-24 lg:col-span-8 lg:px-16">
+          <header className="mb-14">
+            <p className="eyebrow text-bronze">Booking enquiry</p>
+            <h1 className="display-lg mt-6">
+              Secure your <span className="serif-italic">date.</span>
+            </h1>
+            <p className="mt-6 max-w-lg text-muted">
+              Five short steps. Your request goes straight to the photographer, who will reply personally with availability
+              and a proposal.
             </p>
           </header>
-          <div className="grid gap-12 lg:grid-cols-[1.2fr_0.8fr]">
-            <form className="space-y-6">
-              <div className="grid gap-6 md:grid-cols-2">
-                <div>
-                  <label className="text-xs uppercase tracking-widest text-[#444748]">
-                    Name
-                  </label>
-                  <input
-                    className="mt-2 w-full border-b border-[#c4c7c7] bg-transparent py-2 focus:outline-none"
-                    placeholder="Your full name"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs uppercase tracking-widest text-[#444748]">
-                    Email
-                  </label>
-                  <input
-                    className="mt-2 w-full border-b border-[#c4c7c7] bg-transparent py-2 focus:outline-none"
-                    placeholder="email@example.com"
-                    type="email"
-                  />
-                </div>
-              </div>
-              <div className="grid gap-6 md:grid-cols-2">
-                <div>
-                  <label className="text-xs uppercase tracking-widest text-[#444748]">
-                    Event type
-                  </label>
-                  <select className="mt-2 w-full border-b border-[#c4c7c7] bg-transparent py-2 focus:outline-none">
-                    <option>Editorial shoot</option>
-                    <option>Commercial campaign</option>
-                    <option>Private gallery event</option>
-                    <option>Portrait session</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs uppercase tracking-widest text-[#444748]">
-                    Budget range
-                  </label>
-                  <input
-                    className="mt-2 w-full border-b border-[#c4c7c7] bg-transparent py-2 focus:outline-none"
-                    placeholder="$2,500 - $5,000"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="text-xs uppercase tracking-widest text-[#444748]">
-                  Message
-                </label>
-                <textarea
-                  className="mt-2 w-full border-b border-[#c4c7c7] bg-transparent py-2 focus:outline-none"
-                  rows={4}
-                  placeholder="Tell us about your creative vision..."
-                />
-              </div>
-              <Button size="lg" type="submit">
-                Request booking
-              </Button>
-            </form>
-            <aside className="rounded-3xl border border-[#c4c7c7]/60 bg-white p-6">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg">Availability</h2>
-                <span className="text-xs uppercase tracking-widest text-[#747878]">
-                  October 2024
-                </span>
-              </div>
-              <div className="mt-6 grid grid-cols-7 gap-2 text-center text-xs">
-                {"S M T W T F S".split(" ").map((day) => (
-                  <span key={day} className="text-[#747878]">
-                    {day}
-                  </span>
-                ))}
-                {Array.from({ length: 28 }).map((_, index) => (
-                  <span
-                    key={index}
-                    className="rounded-lg py-2 text-[#444748] hover:bg-[#eeeeec]"
-                  >
-                    {index + 1}
-                  </span>
-                ))}
-              </div>
-            </aside>
-          </div>
+          <BookingFlow photographers={bookable} initialSlug={requested || null} showcaseRequest={showcaseRequest} />
         </Container>
-      </Section>
+      </section>
     </main>
   );
 }

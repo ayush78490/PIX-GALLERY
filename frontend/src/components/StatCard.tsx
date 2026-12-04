@@ -5,22 +5,16 @@ type StatCardProps = {
 };
 
 const accentStyles: Record<NonNullable<StatCardProps["accent"]>, string> = {
-  neutral: "text-[#1a1c1b]",
-  positive: "text-green-700",
-  warning: "text-[#b74d2b]",
+  neutral: "text-ink",
+  positive: "text-[#3f6b4a]",
+  warning: "text-[#a1392b]",
 };
 
-export default function StatCard({
-  label,
-  value,
-  accent = "neutral",
-}: StatCardProps) {
+export default function StatCard({ label, value, accent = "neutral" }: StatCardProps) {
   return (
-    <article className="rounded-3xl border border-[#c4c7c7]/60 bg-white p-6">
-      <p className="text-xs uppercase tracking-widest text-[#747878]">
-        {label}
-      </p>
-      <p className={`mt-3 text-3xl ${accentStyles[accent]}`}>{value}</p>
+    <article className="border-t border-ink/15 pt-5">
+      <p className="eyebrow text-muted">{label}</p>
+      <p className={`tabular mt-4 font-display text-5xl font-light leading-none ${accentStyles[accent]}`}>{value}</p>
     </article>
   );
 }

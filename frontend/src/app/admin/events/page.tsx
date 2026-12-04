@@ -33,16 +33,16 @@ export default function AdminEventsPage() {
         {oversight.map((event) => (
           <article
             key={event.title}
-            className="rounded-2xl border border-[#c4c7c7]/60 bg-white p-6"
+            className="border-t border-ink/15 pt-6"
           >
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h2 className="text-lg">{event.title}</h2>
-                <p className="mt-2 text-sm text-[#444748]">
+                <h2 className="font-display text-2xl">{event.title}</h2>
+                <p className="mt-2 text-sm text-ink/75">
                   Owner: {event.owner}
                 </p>
               </div>
-              <div className="text-right text-xs uppercase tracking-widest text-[#747878]">
+              <div className="text-right text-xs uppercase tracking-widest text-muted">
                 <p>{event.status}</p>
                 <p className="mt-2">Sync {event.lastSync}</p>
               </div>
