@@ -1,5 +1,7 @@
 "use client";
 
+import PasswordInput from "@/components/PasswordInput";
+import AssignmentsPanel from "@/components/planner/AssignmentsPanel";
 import { useEffect, useState } from "react";
 import Button from "@/components/Button";
 import Container from "@/components/Container";
@@ -7,7 +9,10 @@ import Loader from "@/components/Loader";
 import InfoCard from "@/components/InfoCard";
 import PageHeader from "@/components/PageHeader";
 import Section from "@/components/Section";
+import Icon from "@/components/Icon";
 import { backendUrl, getSession, signOut, type AuthSession } from "@/lib/auth-client";
+import { parseDriveFolderId } from "@/lib/images";
+import { resizeImageToDataUrl } from "@/lib/resize-image";
 
 type ProfileForm = {
   displayName: string;
@@ -17,6 +22,7 @@ type ProfileForm = {
   pricingInfo: string;
   website: string;
   address: string;
+  portfolioDriveLink: string;
 };
 
 const EMPTY_FORM: ProfileForm = {
@@ -27,40 +33,14 @@ const EMPTY_FORM: ProfileForm = {
   pricingInfo: "",
   website: "",
   address: "",
+  portfolioDriveLink: "",
 };
 
 const SERVICE_OPTIONS = ["Portrait", "Wedding", "Event", "Fashion", "Product", "Architecture", "Wildlife", "Travel"];
-const PRICING_OPTIONS = ["Budget (Under $200)", "Standard ($200 - $500)", "Premium ($500 - $1000)", "Luxury ($1000+)"];
+const PRICING_OPTIONS = ["Budget (Under ₹25,000)", "Standard (₹25,000 – ₹75,000)", "Premium (₹75,000 – ₹2,00,000)", "Luxury (₹2,00,000+)"];
 
-// Avatars are stored as data URLs and the backend caps them at ~500 KB, so
-// shrink to a square JPEG first (a 256px avatar is typically 15-40 KB).
+// Avatars are stored as data URLs and the backend caps them at ~500 KB.
 const AVATAR_SIZE = 256;
-
-async function resizeImageToDataUrl(file: File, size: number): Promise<string> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error("Unable to read image file."));
-      el.src = url;
-    });
-    // Center-crop to a square, then scale down.
-    const side = Math.min(img.naturalWidth, img.naturalHeight);
-    const sx = (img.naturalWidth - side) / 2;
-    const sy = (img.naturalHeight - side) / 2;
-    const out = Math.min(size, side);
-    const canvas = document.createElement("canvas");
-    canvas.width = out;
-    canvas.height = out;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Unable to process image.");
-    ctx.drawImage(img, sx, sy, side, side, 0, 0, out, out);
-    return canvas.toDataURL("image/jpeg", 0.85);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 
 export default function ProfilePage() {
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -114,6 +94,7 @@ export default function ProfilePage() {
             contactPhone?: string | null;
             servicesOffered?: string | null;
             pricingInfo?: string | null;
+            portfolioDriveFolderId?: string | null;
             user?: {
               hasPassword?: boolean;
               emailVerified?: string | null;
@@ -131,6 +112,9 @@ export default function ProfilePage() {
           pricingInfo: data?.pricingInfo ?? "",
           website: data?.user?.organization?.website ?? "",
           address: data?.user?.organization?.address ?? "",
+          portfolioDriveLink: data?.portfolioDriveFolderId
+            ? `https://drive.google.com/drive/folders/${data.portfolioDriveFolderId}`
+            : "",
         });
         setHasPassword(Boolean(data?.user?.hasPassword));
         setEmailVerified(Boolean(data?.user?.emailVerified));
@@ -152,9 +136,17 @@ export default function ProfilePage() {
   const email = user?.email ?? "No email available";
   const role = user?.role ?? "normal";
   const isPhotographer = role === "photographer";
+  const isOrganization = role === "organization";
+
+  const portfolioFolderId = parseDriveFolderId(form.portfolioDriveLink);
+  const portfolioLinkInvalid = form.portfolioDriveLink.trim() !== "" && !portfolioFolderId;
 
   async function handleSave(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (portfolioLinkInvalid) {
+      setError("That doesn't look like a Google Drive folder link.");
+      return;
+    }
     const userId = user?.id;
     if (!userId) {
       setError("You must be signed in to update profile.");
@@ -179,6 +171,7 @@ export default function ProfilePage() {
           pricingInfo: form.pricingInfo,
           website: form.website,
           address: form.address,
+          ...(isPhotographer ? { portfolioDriveLink: form.portfolioDriveLink } : {}),
           ...(selectedImage ? { image: selectedImage } : {}),
         }),
       });
@@ -378,20 +371,31 @@ export default function ProfilePage() {
         <Container>
           <PageHeader
             eyebrow="Account"
-            title={isPhotographer ? "Photographer Profile" : "User Profile"}
+            title={isPhotographer ? "Photographer Profile" : isOrganization ? "Account" : "User Profile"}
             description={
               isPhotographer
                 ? "Manage your photographer identity and business details."
-                : "Manage your personal profile information."
+                : isOrganization
+                  ? "Your sign-in details. Your company page is edited in the workspace."
+                  : "Manage your personal profile information."
             }
           />
 
           {loading ? (
             <Loader label="Loading profile" />
           ) : user ? (
+            <>
             <section className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
               <div className="space-y-6">
-                <InfoCard title={isPhotographer ? "Photographer" : "Normal user"} meta={role}>
+                {isOrganization ? (
+                  <InfoCard title="Event company" meta="Workspace">
+                    <p>Your public page, facilities, instruments, workflow, pricing plans and photographer team are managed in your workspace.</p>
+                    <div className="mt-5">
+                      <Button href="/workspace">Open workspace</Button>
+                    </div>
+                  </InfoCard>
+                ) : null}
+                <InfoCard title={isPhotographer ? "Photographer" : isOrganization ? "Company account" : "Normal user"} meta={role}>
                   <div className="flex items-center gap-4">
                     {(previewImage || user.image) ? (
                       <img className="h-20 w-20 rounded-full object-cover" referrerPolicy="no-referrer" src={previewImage ?? user.image ?? undefined} alt={displayName} />
@@ -433,8 +437,44 @@ export default function ProfilePage() {
                         </select>
                         <select className="field" value={form.pricingInfo} onChange={(e) => setField("pricingInfo", e.target.value)}>
                           <option value="">Select pricing tier</option>
+                          {/* Keep an older saved value (e.g. in dollars) selectable until it's changed. */}
+                          {form.pricingInfo && !PRICING_OPTIONS.includes(form.pricingInfo) ? <option value={form.pricingInfo}>{form.pricingInfo}</option> : null}
                           {PRICING_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
                         </select>
+                        <p className="-mt-3 text-xs text-muted">
+                          Set exact Basic, Advanced and Luxury packages on your{" "}
+                          <a href="/plans" className="underline underline-offset-4">
+                            plans page
+                          </a>
+                          .
+                        </p>
+
+                        <div className="border-t border-ink/10 pt-6">
+                          <label htmlFor="portfolio-drive" className="field-label">
+                            Portfolio — Google Drive folder
+                          </label>
+                          <input
+                            id="portfolio-drive"
+                            className="field"
+                            inputMode="url"
+                            placeholder="https://drive.google.com/drive/folders/…"
+                            value={form.portfolioDriveLink}
+                            onChange={(e) => setField("portfolioDriveLink", e.target.value)}
+                            aria-invalid={portfolioLinkInvalid}
+                            aria-describedby="portfolio-drive-help"
+                          />
+                          <p id="portfolio-drive-help" className={`mt-2 text-sm ${portfolioLinkInvalid ? "text-[#a1392b]" : "text-muted"}`}>
+                            {portfolioLinkInvalid ? (
+                              "That doesn't look like a Google Drive folder link."
+                            ) : portfolioFolderId ? (
+                              <span className="flex items-center gap-2">
+                                <Icon name="check" size={14} className="text-[#3f6b4a]" /> Every photo in this folder, and its subfolders, appears on your public profile.
+                              </span>
+                            ) : (
+                              <>In Drive, open the folder → Share → General access → &ldquo;Anyone with the link&rdquo; (Viewer), then paste the link here. Leave empty to remove it.</>
+                            )}
+                          </p>
+                        </div>
                       </>
                     ) : null}
 
@@ -477,10 +517,10 @@ export default function ProfilePage() {
                   <p className="mt-2 text-xs text-ink/75">{hasPassword ? "You have a password set. Change it below." : "You don't have a password set. Set one now to enable email/password login."}</p>
                   <div className="mt-3 grid gap-2">
                     {hasPassword ? (
-                      <input type="password" placeholder="Current password" aria-label="Current password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="field" />
+                      <PasswordInput placeholder="Current password" aria-label="Current password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="field" />
                     ) : null}
-                    <input type="password" placeholder="New password" aria-label="New password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="field" />
-                    <input type="password" placeholder="Confirm password" aria-label="Confirm password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="field" />
+                    <PasswordInput placeholder="New password" aria-label="New password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="field" />
+                    <PasswordInput placeholder="Confirm password" aria-label="Confirm password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="field" />
                     {message ? <p className="text-sm text-[#3f6b4a]">{message}</p> : null}
                     {error ? <p className="text-sm text-[#a1392b]">{error}</p> : null}
                     <button className="mt-2 inline-flex w-full items-center justify-center h-12 border border-ink px-6 text-xs font-semibold uppercase tracking-[0.2em] text-ink transition-colors duration-500 hover:bg-ink hover:text-ivory disabled:opacity-60" type="button" onClick={() => void handlePasswordSave()} disabled={savingPassword}>
@@ -493,6 +533,8 @@ export default function ProfilePage() {
                 </button>
               </aside>
             </section>
+            {isPhotographer ? <AssignmentsPanel variant="section" /> : null}
+            </>
           ) : (
             <InfoCard title="Sign in required" meta="Profile">
               <p>Sign in to view your profile page.</p>

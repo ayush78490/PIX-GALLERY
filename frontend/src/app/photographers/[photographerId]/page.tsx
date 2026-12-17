@@ -3,16 +3,20 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import Button from "@/components/Button";
 import CollectionCard from "@/components/CollectionCard";
+import CoverEditor from "@/components/CoverEditor";
 import Container from "@/components/Container";
 import FadeImage from "@/components/FadeImage";
 import GalleryViewer from "@/components/GalleryViewer";
 import HideForOwner from "@/components/HideForOwner";
+import HirePhotographerButton from "@/components/HirePhotographerButton";
 import Icon from "@/components/Icon";
 import Parallax from "@/components/Parallax";
 import PhotographerOwnerPanel from "@/components/PhotographerOwnerPanel";
+import PhotographerPackages from "@/components/PhotographerPackages";
 import { Monogram } from "@/components/PhotographerCard";
 import Reveal from "@/components/Reveal";
-import { findPhotographer, getAllCollections } from "@/lib/api";
+import { findPhotographer, getAllCollections, getDrivePhotos } from "@/lib/api";
+import { fetchPlans, formatInr, startingPrice } from "@/lib/plans";
 import { showcasePortfolio } from "@/lib/showcase";
 
 export const dynamic = "force-dynamic";
@@ -40,10 +44,18 @@ export default async function PhotographerProfile({ params }: PhotographerProfil
   const collections = (await getAllCollections()).filter(
     (c) => c.photographerSlug === photographer.slug || (photographer.userId && c.photographerUserId === photographer.userId),
   );
+  // A linked Drive folder is the photographer's own portfolio: show all of it.
+  const [portfolio, plans] = await Promise.all([
+    getDrivePhotos(photographer.portfolioDriveFolderId, photographer.name),
+    photographer.source === "member" && photographer.userId ? fetchPlans(photographer.userId) : Promise.resolve(null),
+  ]);
+  const fromPrice = startingPrice(plans);
   const featured =
     photographer.source === "showcase"
       ? showcasePortfolio(photographer.slug)
-      : collections.flatMap((c) => c.photos).slice(0, 18);
+      : portfolio.length > 0
+        ? portfolio
+        : collections.flatMap((c) => c.photos).slice(0, 18);
   const heroImage = photographer.cover ?? featured[0]?.full ?? collections[0]?.cover ?? photographer.portrait;
   const bookingHref = `/bookings?photographer=${encodeURIComponent(photographer.slug)}`;
   const [firstName] = photographer.name.split(" ");
@@ -51,7 +63,11 @@ export default async function PhotographerProfile({ params }: PhotographerProfil
   const details = [
     { label: "Discipline", value: photographer.specialty },
     photographer.location ? { label: "Based in", value: photographer.location } : null,
-    photographer.pricing ? { label: "Investment", value: photographer.pricing } : null,
+    fromPrice
+      ? { label: "Packages", value: `From ${formatInr(fromPrice)}` }
+      : photographer.pricing
+        ? { label: "Investment", value: photographer.pricing }
+        : null,
     { label: "Collections", value: String(collections.length) },
   ].filter((item): item is { label: string; value: string } => item !== null);
 
@@ -96,10 +112,20 @@ export default async function PhotographerProfile({ params }: PhotographerProfil
             ) : null}
           </div>
           <div className="animate-rise flex flex-wrap gap-3 lg:col-span-3 lg:justify-end" style={{ ["--rise-delay" as string]: "360ms" }}>
-            <HideForOwner ownerUserId={photographer.userId}>
+            <HideForOwner
+              ownerUserId={photographer.userId}
+              ownerFallback={
+                photographer.source === "member" ? (
+                  <CoverEditor photos={portfolio} currentCoverId={photographer.coverDriveFileId ?? null} />
+                ) : null
+              }
+            >
               <Button href={bookingHref} variant="inverse">
                 Book {firstName}
               </Button>
+              {photographer.source === "member" ? (
+                <HirePhotographerButton photographerUserId={photographer.userId} photographerName={photographer.name} />
+              ) : null}
             </HideForOwner>
             {photographer.email ? (
               <Button href={`mailto:${photographer.email}`} variant="outlineLight" external>
@@ -186,6 +212,10 @@ export default async function PhotographerProfile({ params }: PhotographerProfil
         </Container>
       </section>
 
+      {plans && (plans.plans.length > 0 || plans.custom.minPriceInr || plans.custom.note) ? (
+        <PhotographerPackages data={plans} photographerSlug={photographer.slug} photographerUserId={photographer.userId} firstName={firstName} />
+      ) : null}
+
       {/* Collections */}
       {collections.length > 0 ? (
         <section aria-labelledby="collections-title" className="bg-stone py-20 md:py-28">
@@ -213,11 +243,20 @@ export default async function PhotographerProfile({ params }: PhotographerProfil
         <section aria-labelledby="portfolio-title" className="py-20 md:py-28">
           <Container size="wide">
             <div className="mb-10 flex items-end justify-between gap-6">
-              <h2 id="portfolio-title" className="display-md">
-                Selected <span className="serif-italic">work</span>
-              </h2>
+              <div>
+                <p className="eyebrow text-bronze">Portfolio</p>
+                <h2 id="portfolio-title" className="display-md mt-5">
+                  Selected <span className="serif-italic">work</span>{" "}
+                  <span className="tabular font-sans text-base text-muted">({featured.length})</span>
+                </h2>
+              </div>
             </div>
-            <GalleryViewer photos={featured} title={`${photographer.name} — Selected work`} />
+            <GalleryViewer
+              photos={featured}
+              title={`${photographer.name} — Selected work`}
+              // Already on the profile, so no "view more works" link here.
+              credit={{ name: photographer.name, userId: photographer.userId ?? null, portrait: photographer.portrait, bookingHref }}
+            />
           </Container>
         </section>
       ) : null}

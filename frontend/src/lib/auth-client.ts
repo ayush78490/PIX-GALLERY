@@ -1,3 +1,5 @@
+import { clearViewSite } from "@/lib/roles";
+
 export type AuthSession = {
   user?: {
     id?: string;
@@ -32,6 +34,14 @@ export function setStoredAuthToken(token: string) {
     return;
   }
   window.localStorage.setItem(AUTH_TOKEN_KEY, token);
+  window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
+}
+
+/** Tells the header (and anything else listening) to re-read the session, e.g. after a role change. */
+export function notifyAuthChanged() {
+  if (!canUseBrowserStorage()) {
+    return;
+  }
   window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
 }
 
@@ -99,38 +109,31 @@ export function authFetch(path: string, init: RequestInit = {}) {
   });
 }
 
-export function googleSignInUrl(callbackPath = "/profile") {
-  const callbackUrl = encodeURIComponent(`http://localhost:3000${callbackPath}`);
+/** Google returns to /auth/continue, which sends each account to its home (studio, planner or site). */
+export function googleSignInUrl(callbackPath = "/auth/continue") {
+  // Back to whichever site started the sign-in (localhost in dev, the real domain in production).
+  const origin = typeof window !== "undefined" ? window.location.origin : (process.env.NEXT_PUBLIC_FRONTEND_URL ?? "http://localhost:3000");
+  const callbackUrl = encodeURIComponent(`${origin}${callbackPath}`);
   // Goes straight to Google's consent screen (no intermediate sign-in page).
   return `${backendUrl}/auth/google?callbackUrl=${callbackUrl}`;
 }
 
 export async function signOut() {
-  clearStoredAuthToken();
+  clearViewSite();
+  if (canUseBrowserStorage()) window.localStorage.removeItem(AUTH_TOKEN_KEY);
 
+  // Expires the Google (Auth.js) session cookies. Awaited, so the login page
+  // below doesn't read a session that is still alive.
   try {
-    const csrfResponse = await fetch(`${backendUrl}/api/auth/csrf`, {
+    await fetch(`${backendUrl}/api/auth/logout`, {
+      method: "POST",
       credentials: "include",
+      cache: "no-store",
     });
-
-    if (csrfResponse.ok) {
-      const { csrfToken } = (await csrfResponse.json()) as { csrfToken: string };
-
-      await fetch(`${backendUrl}/api/auth/signout`, {
-        method: "POST",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: new URLSearchParams({
-          csrfToken,
-          callbackUrl: "http://localhost:3000/auth/login",
-        }),
-      });
-    }
   } catch {
-    // No-op: local session is already cleared.
+    // Backend unreachable: the local token is already gone.
   }
 
-  window.location.href = "/auth/login";
+  // A full page load, so every component starts again signed out.
+  window.location.replace("/auth/login");
 }

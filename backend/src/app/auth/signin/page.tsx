@@ -1,10 +1,20 @@
 "use client";
 
 import Link from "next/link";
+import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
 
+/** useSearchParams needs a Suspense boundary, or the production build can't prerender the page. */
 export default function SignInPage() {
+  return (
+    <Suspense fallback={null}>
+      <SignInContent />
+    </Suspense>
+  );
+}
+
+function SignInContent() {
   const frontendUrl = process.env.NEXT_PUBLIC_FRONTEND_URL ?? "http://localhost:3000";
   const searchParams = useSearchParams();
   const callbackUrl = searchParams.get("callbackUrl") || `${frontendUrl}/profile`;

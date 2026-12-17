@@ -11,6 +11,8 @@ const PASSWORD = "password123";
 const users = [
   { email: "admin@pixgallery.local", name: "Local Admin", role: "admin" },
   { email: "photographer@pixgallery.local", name: "Demo Photographer", role: "photographer" },
+  // Event company: its workspace row is created on first visit to /workspace.
+  { email: "planner@pixgallery.local", name: "Demo Events Co", role: "organization" },
 ];
 
 async function main() {

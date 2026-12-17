@@ -7,16 +7,18 @@ import Icon from "@/components/Icon";
 import Logo from "@/components/Logo";
 import SearchOverlay from "@/components/SearchOverlay";
 import { authFetch, getSession, signOut, type AuthSession } from "@/lib/auth-client";
+import { dashboardFor } from "@/lib/roles";
 
 const NAV_LINKS = [
   { href: "/discover", label: "Discover" },
   { href: "/photographers", label: "Photographers" },
+  { href: "/organizations", label: "Planners" },
   { href: "/galleries", label: "Collections" },
   { href: "/events", label: "Events" },
 ];
 
 /** Routes that open with a full-bleed dark hero, where the header starts transparent. */
-const OVERLAY_ROUTES = [/^\/$/, /^\/photographers\/[^/]+$/, /^\/galleries\/[^/]+$/, /^\/events\/[^/]+\/gallery$/];
+const OVERLAY_ROUTES = [/^\/$/, /^\/photographers\/[^/]+$/, /^\/organizations\/[^/]+$/, /^\/galleries\/[^/]+$/, /^\/events\/[^/]+\/gallery$/];
 
 export default function SiteHeader() {
   const pathname = usePathname() ?? "/";
@@ -30,22 +32,27 @@ export default function SiteHeader() {
   const [unread, setUnread] = useState(0);
   const [signingOut, setSigningOut] = useState(false);
   const accountRef = useRef<HTMLDivElement>(null);
+  // Only the newest session check may update the header, so a slow reply from
+  // before a sign-in or sign-out can't bring back the old account.
+  const sessionRequest = useRef(0);
 
   const refreshSession = useCallback(async () => {
+    const request = ++sessionRequest.current;
     try {
       const current = await getSession();
+      if (request !== sessionRequest.current) return;
       setSession(current);
       if (current?.user) {
         const response = await authFetch("/api/notifications");
         if (response.ok) {
           const payload = (await response.json()) as { data?: { readAt?: string | null }[] };
-          setUnread((payload.data ?? []).filter((n) => !n.readAt).length);
+          if (request === sessionRequest.current) setUnread((payload.data ?? []).filter((n) => !n.readAt).length);
         }
       } else {
         setUnread(0);
       }
     } catch {
-      setSession(null);
+      if (request === sessionRequest.current) setSession(null);
     }
   }, []);
 
@@ -125,6 +132,10 @@ export default function SiteHeader() {
 
   async function handleSignOut() {
     setSigningOut(true);
+    sessionRequest.current++;
+    setSession(null);
+    setUnread(0);
+    setAccountOpen(false);
     try {
       await signOut();
     } finally {
@@ -134,6 +145,9 @@ export default function SiteHeader() {
 
   const user = session?.user;
   const isPhotographer = user?.role === "photographer";
+  const isOrganization = user?.role === "organization";
+  const dashboardHref = dashboardFor(user?.role) ?? "/dashboard";
+  const dashboardLabel = isPhotographer ? "Studio dashboard" : isOrganization ? "Planner dashboard" : "My bookings";
   const transparent = overlayRoute && !scrolled && !menuOpen;
   const tone = transparent || menuOpen ? "text-ivory" : "text-ink";
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
@@ -204,7 +218,7 @@ export default function SiteHeader() {
               </Link>
             ) : null}
 
-            {!isPhotographer ? (
+            {!isPhotographer && !isOrganization ? (
               <Link
                 href="/auth/register?role=photographer"
                 className="link-underline ml-3 hidden text-[0.8125rem] tracking-wide xl:inline-block"
@@ -237,7 +251,14 @@ export default function SiteHeader() {
                     <p className="truncate px-5 pb-3 pt-2 text-xs text-muted">{user.email}</p>
                     {[
                       { href: "/profile", label: "Profile & settings" },
-                      { href: "/dashboard", label: "Studio dashboard" },
+                      { href: dashboardHref, label: dashboardLabel },
+                      ...(isOrganization
+                        ? [
+                            { href: "/planner/events", label: "Managed events" },
+                            { href: "/workspace", label: "Company workspace" },
+                          ]
+                        : []),
+                      ...(isPhotographer ? [{ href: "/plans", label: "Plans & pricing" }] : []),
                       ...(isPhotographer ? [{ href: "/events/new", label: "New event gallery" }] : []),
                       { href: "/bookings", label: "Book a photographer" },
                       { href: "/notifications", label: "Notifications" },
@@ -310,9 +331,24 @@ export default function SiteHeader() {
                   <Link href="/profile" onClick={() => setMenuOpen(false)} className="py-1.5 text-ivory/80">
                     Profile & settings
                   </Link>
-                  <Link href="/dashboard" onClick={() => setMenuOpen(false)} className="py-1.5 text-ivory/80">
-                    Studio dashboard
+                  <Link href={dashboardHref} onClick={() => setMenuOpen(false)} className="py-1.5 text-ivory/80">
+                    {dashboardLabel}
                   </Link>
+                  {isPhotographer ? (
+                    <Link href="/plans" onClick={() => setMenuOpen(false)} className="py-1.5 text-ivory/80">
+                      Plans & pricing
+                    </Link>
+                  ) : null}
+                  {isOrganization ? (
+                    <Link href="/planner/events" onClick={() => setMenuOpen(false)} className="py-1.5 text-ivory/80">
+                      Managed events
+                    </Link>
+                  ) : null}
+                  {isOrganization ? (
+                    <Link href="/workspace" onClick={() => setMenuOpen(false)} className="py-1.5 text-ivory/80">
+                      Company workspace
+                    </Link>
+                  ) : null}
                   <Link href="/notifications" onClick={() => setMenuOpen(false)} className="py-1.5 text-ivory/80">
                     Notifications {unread > 0 ? `(${unread})` : ""}
                   </Link>
@@ -328,7 +364,7 @@ export default function SiteHeader() {
             </div>
 
             <div className="mt-auto grid gap-3 pt-12">
-              {!isPhotographer ? (
+              {!isPhotographer && !isOrganization ? (
                 <Link
                   href="/auth/register?role=photographer"
                   onClick={() => setMenuOpen(false)}

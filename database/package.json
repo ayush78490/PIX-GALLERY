@@ -11,7 +11,10 @@
     "seed": "prisma db seed",
     "reset": "prisma migrate reset --force",
     "studio": "prisma studio",
-    "setup": "npm run up && prisma migrate deploy && npm run seed"
+    "setup": "npm run up && prisma migrate deploy && npm run seed",
+    "prod:status": "node scripts/prod.mjs migrate status",
+    "prod:baseline": "node scripts/prod.mjs migrate resolve --applied 0_init",
+    "prod:deploy": "node scripts/prod.mjs migrate deploy"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

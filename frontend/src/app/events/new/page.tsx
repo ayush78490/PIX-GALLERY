@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Button from "@/components/Button";
 import Container from "@/components/Container";
+import DrivePhotoPicker, { type PickablePhoto } from "@/components/DrivePhotoPicker";
+import FadeImage from "@/components/FadeImage";
 import Loader from "@/components/Loader";
 import Icon from "@/components/Icon";
 import { authFetch, getSession, type AuthSession } from "@/lib/auth-client";
-import { parseDriveFolderId } from "@/lib/images";
+import { driveImage, parseDriveFolderId } from "@/lib/images";
 
 const VISIBILITY = [
   { value: "private", label: "Private", hint: "Only you can open it" },
@@ -17,6 +19,9 @@ const VISIBILITY = [
 ];
 
 type Errors = Partial<Record<"title" | "drive" | "form", string>>;
+
+/** Result of checking a Drive folder, keyed by folder so a stale result is never shown for a new link. */
+type FolderPreview = { folderId: string; photos: PickablePhoto[] | null; error: string | null };
 
 export default function NewEventPage() {
   const router = useRouter();
@@ -29,6 +34,10 @@ export default function NewEventPage() {
   const [visibility, setVisibility] = useState("unlisted");
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
+  const [preview, setPreview] = useState<FolderPreview | null>(null);
+  const [cover, setCover] = useState<{ folderId: string; fileId: string | null } | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const closePicker = useCallback(() => setPickerOpen(false), []);
 
   useEffect(() => {
     getSession()
@@ -37,6 +46,35 @@ export default function NewEventPage() {
   }, []);
 
   const driveId = parseDriveFolderId(drive);
+  const folderPreview = preview && preview.folderId === driveId ? preview : null;
+  const checkingFolder = Boolean(driveId) && !folderPreview;
+  const coverId = cover && cover.folderId === driveId ? cover.fileId : null;
+  const folderPhotos = folderPreview?.photos ?? null;
+  const coverThumb = coverId ?? folderPhotos?.[0]?.id ?? null;
+
+  // Check the pasted folder (debounced) so the photographer sees it works and can pick a cover.
+  useEffect(() => {
+    if (!driveId || !session?.user) return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await authFetch(`/api/drive/preview?folder=${encodeURIComponent(driveId)}`);
+        const payload = (await response.json()) as { ok?: boolean; message?: string; data?: { images: PickablePhoto[] } };
+        if (!active) return;
+        setPreview(
+          response.ok && payload.data
+            ? { folderId: driveId, photos: payload.data.images, error: null }
+            : { folderId: driveId, photos: null, error: payload.message || "Couldn't read that Drive folder." },
+        );
+      } catch {
+        if (active) setPreview({ folderId: driveId, photos: null, error: "Couldn't reach Google Drive." });
+      }
+    }, 500);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [driveId, session?.user]);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -58,6 +96,7 @@ export default function NewEventPage() {
           location: location.trim() || null,
           visibility,
           driveFolderId: driveId || null,
+          coverDriveFileId: coverId,
           ownerUserId: session.user.id,
         }),
       });
@@ -195,15 +234,65 @@ export default function NewEventPage() {
                   <p id="event-drive-help" className={`mt-2 flex items-center gap-2 text-sm ${errors.drive ? "text-[#a1392b]" : "text-muted"}`}>
                     {errors.drive ? (
                       errors.drive
-                    ) : driveId ? (
+                    ) : checkingFolder ? (
+                      "Checking the folder…"
+                    ) : folderPreview?.error ? (
+                      <span className="text-[#a1392b]">{folderPreview.error}</span>
+                    ) : folderPhotos ? (
                       <>
-                        <Icon name="check" size={14} className="text-[#3f6b4a]" /> Folder <span className="tabular truncate">{driveId}</span>
+                        <Icon name="check" size={14} className="text-[#3f6b4a]" />
+                        <span className="tabular">{folderPhotos.length}</span> {folderPhotos.length === 1 ? "photo" : "photos"} found
                       </>
                     ) : (
                       "Optional — you can connect a folder later."
                     )}
                   </p>
                 </div>
+
+                {folderPhotos && folderPhotos.length > 0 ? (
+                  <div>
+                    <p className="field-label">Cover photo</p>
+                    <div className="mt-4 flex items-center gap-5">
+                      <button
+                        type="button"
+                        onClick={() => setPickerOpen(true)}
+                        className="group relative aspect-[3/2] w-36 shrink-0 overflow-hidden bg-stone"
+                        aria-label="Choose cover photo"
+                      >
+                        {coverThumb ? <FadeImage key={coverThumb} src={driveImage(coverThumb, 480)} alt="" sizes="144px" imgClassName="img-zoom" /> : null}
+                      </button>
+                      <div>
+                        <p className="text-sm">{coverId ? "Your chosen photo" : "Automatic — the first photo in the folder"}</p>
+                        <button
+                          type="button"
+                          onClick={() => setPickerOpen(true)}
+                          className="mt-2 inline-flex border-b border-ink pb-0.5 text-sm hover:text-bronze"
+                        >
+                          {coverId ? "Change cover" : "Choose cover"}
+                        </button>
+                      </div>
+                    </div>
+                    <DrivePhotoPicker
+                      open={pickerOpen}
+                      onClose={closePicker}
+                      photos={folderPhotos}
+                      initialSelected={coverId}
+                      onSave={async (fileId) => {
+                        setCover({ folderId: driveId, fileId });
+                        setPickerOpen(false);
+                        return null;
+                      }}
+                      eyebrow="Event cover"
+                      title={
+                        <>
+                          Choose the <span className="serif-italic">cover</span>
+                        </>
+                      }
+                      previewAspect="aspect-[16/9] md:aspect-[21/9]"
+                      saveLabel="Use as cover"
+                    />
+                  </div>
+                ) : null}
 
                 <fieldset>
                   <legend className="field-label">Visibility</legend>

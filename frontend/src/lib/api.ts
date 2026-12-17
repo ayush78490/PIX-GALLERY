@@ -21,6 +21,8 @@ export type ApiProfile = {
   servicesOffered?: string | null;
   pricingInfo?: string | null;
   portfolioVisibility?: string | null;
+  portfolioDriveFolderId?: string | null;
+  coverDriveFileId?: string | null;
   user?: {
     name?: string | null;
     email?: string | null;
@@ -49,6 +51,7 @@ export type ApiEvent = {
   visibility?: string;
   shareCode?: string | null;
   driveFolderId?: string | null;
+  coverDriveFileId?: string | null;
   createdAt?: string;
   owner?: { id: string; name?: string | null; email?: string | null } | null;
   albums?: { id: string; title: string; photos?: ApiPhoto[] }[];
@@ -67,13 +70,30 @@ export type ApiGallery = {
   event?: { id: string; title: string; owner?: { id: string; name?: string | null } | null } | null;
 };
 
+export type ApiDriveImage = {
+  id: string;
+  name: string;
+  mimeType: string;
+  width: number | null;
+  height: number | null;
+  folder: string | null;
+  createdTime: string | null;
+};
+
+export type ApiDriveListing = {
+  folderId: string;
+  images: ApiDriveImage[];
+  truncated: boolean;
+  fetchedAt: string;
+};
+
 // ───────────────────────── Fetch helper ─────────────────────────
 
-async function getJson<T>(path: string): Promise<T | null> {
+async function getJson<T>(path: string, timeoutMs = 6000): Promise<T | null> {
   try {
     const response = await fetch(`${backendUrl}${path}`, {
       cache: "no-store",
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) {
       return null;
@@ -90,6 +110,10 @@ export const fetchEvents = async () => (await getJson<ApiEvent[]>("/api/events")
 export const fetchGalleries = async () => (await getJson<ApiGallery[]>("/api/galleries")) ?? [];
 export const fetchEvent = (id: string) => getJson<ApiEvent>(`/api/events/${encodeURIComponent(id)}`);
 export const fetchGallery = (id: string) => getJson<ApiGallery>(`/api/galleries/${encodeURIComponent(id)}`);
+
+/** Images in a linked public Google Drive folder. A cold listing of a big folder can take a few seconds. */
+export const fetchDriveListing = (folderId: string) =>
+  getJson<ApiDriveListing>(`/api/drive/folders/${encodeURIComponent(folderId)}/photos`, 20000);
 
 // ───────────────────────── Normalisers ─────────────────────────
 
@@ -146,6 +170,40 @@ export function photosFromEvent(event: ApiEvent): Photo[] {
   return photos;
 }
 
+/** Turns a Drive folder listing into gallery photos. File names become readable alt text. */
+export function photosFromDrive(listing: ApiDriveListing, context: string): Photo[] {
+  return listing.images.map((image) => {
+    const label = image.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " ").trim();
+    const readable = label && !/^(img|dsc|dscf|dsc_|pxl|mvimg|photo)?\s*\d+$/i.test(label);
+    return {
+      id: image.id,
+      src: driveImage(image.id, 1200),
+      full: driveImage(image.id, 2400),
+      downloadUrl: driveDownload(image.id),
+      alt: [context, image.folder, readable ? label : null].filter(Boolean).join(" — "),
+      width: image.width,
+      height: image.height,
+    };
+  });
+}
+
+export async function getDrivePhotos(folderId: string | null | undefined, context: string): Promise<Photo[]> {
+  if (!folderId) {
+    return [];
+  }
+  const listing = await fetchDriveListing(folderId);
+  return listing ? photosFromDrive(listing, context) : [];
+}
+
+/** Galleries whose photos live only in Drive get them filled in from the folder. */
+export async function withDrivePhotos(collection: Collection): Promise<Collection> {
+  if (collection.photos.length > 0 || !collection.driveFolderId) {
+    return collection;
+  }
+  const photos = await getDrivePhotos(collection.driveFolderId, collection.title);
+  return photos.length > 0 ? { ...collection, photos, imageCount: photos.length, cover: collection.cover ?? photos[0].src } : collection;
+}
+
 export function profileToPhotographer(profile: ApiProfile, collections = 0): Photographer {
   const name = profile.displayName?.trim() || profile.user?.name?.trim() || "PixGallery photographer";
   const services = profile.servicesOffered?.trim() || "";
@@ -159,7 +217,7 @@ export function profileToPhotographer(profile: ApiProfile, collections = 0): Pho
     location: profile.user?.organization?.address?.trim() || "",
     bio: profile.bio?.trim() || "",
     portrait: profile.user?.image || null,
-    cover: null,
+    cover: profile.coverDriveFileId ? driveImage(profile.coverDriveFileId, 2400) : null,
     collections,
     website: profile.user?.organization?.website || null,
     email: profile.contactEmail || profile.user?.email || null,
@@ -168,6 +226,8 @@ export function profileToPhotographer(profile: ApiProfile, collections = 0): Pho
     instagram: null,
     available: true,
     source: "member",
+    portfolioDriveFolderId: profile.portfolioDriveFolderId ?? null,
+    coverDriveFileId: profile.coverDriveFileId ?? null,
   };
 }
 
@@ -187,7 +247,8 @@ export function eventToCollection(event: ApiEvent, gallery?: ApiGallery | null):
     date: event.eventDate ?? event.createdAt ?? null,
     location: event.location ?? null,
     imageCount: photos.length,
-    cover: photos[0]?.src ?? null,
+    // The photographer's chosen cover wins; otherwise the first photo.
+    cover: event.coverDriveFileId ? driveImage(event.coverDriveFileId, 1600) : (photos[0]?.src ?? null),
     photos,
     source: "member",
     eventId: event.id,
@@ -211,12 +272,13 @@ export async function getMemberPhotographers(): Promise<Photographer[]> {
 export async function getMemberCollections(limit = 24): Promise<Collection[]> {
   const galleries = (await fetchGalleries()).filter((gallery) => gallery.isPublic !== false).slice(0, limit);
   const events = await Promise.all(galleries.map((gallery) => fetchEvent(gallery.eventId)));
-  return galleries
+  const collections = galleries
     .map((gallery, index) => {
       const event = events[index];
       return event && event.visibility === "public" ? eventToCollection(event, gallery) : null;
     })
     .filter((collection): collection is Collection => collection !== null);
+  return Promise.all(collections.map(withDrivePhotos));
 }
 
 export async function getAllPhotographers(): Promise<Photographer[]> {
@@ -251,5 +313,5 @@ export async function findCollection(param: string): Promise<Collection | null> 
     return null;
   }
   const event = await fetchEvent(gallery.eventId);
-  return event ? eventToCollection(event, gallery) : null;
+  return event ? withDrivePhotos(eventToCollection(event, gallery)) : null;
 }

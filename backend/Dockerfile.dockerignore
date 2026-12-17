@@ -1,0 +1,10 @@
+# Build context is the repository root; send only what the backend image needs.
+**
+!database/prisma/schema.prisma
+!backend/**
+backend/node_modules
+backend/.next*
+backend/src/generated
+backend/.env*
+backend/tsconfig.tsbuildinfo
+backend/Dockerfile*

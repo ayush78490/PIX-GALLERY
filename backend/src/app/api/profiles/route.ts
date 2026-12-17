@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { DriveError, listDriveFolderImages, parseDriveFolderId } from "@/lib/google-drive";
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
@@ -28,6 +29,8 @@ export async function GET(request: NextRequest) {
             servicesOffered: true,
             pricingInfo: true,
             portfolioVisibility: true,
+            portfolioDriveFolderId: true,
+            coverDriveFileId: true,
             createdAt: true,
             updatedAt: true,
           },
@@ -60,6 +63,8 @@ export async function GET(request: NextRequest) {
           servicesOffered: null,
           pricingInfo: null,
           portfolioVisibility: "public",
+          portfolioDriveFolderId: null,
+          coverDriveFileId: null,
           createdAt: null,
           updatedAt: null,
           user: {
@@ -95,6 +100,8 @@ export async function GET(request: NextRequest) {
           servicesOffered: true,
           pricingInfo: true,
           portfolioVisibility: true,
+          portfolioDriveFolderId: true,
+          coverDriveFileId: true,
           createdAt: true,
           updatedAt: true,
         },
@@ -112,6 +119,8 @@ export async function GET(request: NextRequest) {
       servicesOffered: null,
       pricingInfo: null,
       portfolioVisibility: "public",
+      portfolioDriveFolderId: null,
+      coverDriveFileId: null,
       createdAt: null,
       updatedAt: null,
     }),
@@ -141,6 +150,7 @@ export async function POST(request: NextRequest) {
       pricingInfo,
       website,
       address,
+      portfolioDriveLink,
     } = body;
 
     // Protect against extremely large data URLs being saved directly to the DB
@@ -159,6 +169,51 @@ export async function POST(request: NextRequest) {
       return Response.json({ ok: false, message: "User ID is required" }, { status: 400 });
     }
 
+    // undefined = leave unchanged, "" = remove the portfolio link, otherwise must be a public folder.
+    let portfolioDriveFolderId: string | null | undefined;
+    if (portfolioDriveLink !== undefined && portfolioDriveLink !== null) {
+      if (typeof portfolioDriveLink !== "string") {
+        return Response.json({ ok: false, message: "Invalid Google Drive link" }, { status: 400 });
+      }
+      if (portfolioDriveLink.trim() === "") {
+        portfolioDriveFolderId = null;
+      } else {
+        portfolioDriveFolderId = parseDriveFolderId(portfolioDriveLink);
+        if (!portfolioDriveFolderId) {
+          return Response.json(
+            { ok: false, message: "That doesn't look like a Google Drive folder link." },
+            { status: 400 },
+          );
+        }
+        try {
+          const listing = await listDriveFolderImages(portfolioDriveFolderId, { fresh: true });
+          if (listing.images.length === 0) {
+            return Response.json(
+              { ok: false, message: "That Drive folder is public but has no images in it yet." },
+              { status: 400 },
+            );
+          }
+        } catch (error) {
+          const driveError = error instanceof DriveError ? error : new DriveError("upstream", "Failed to read Google Drive.");
+          const message =
+            driveError.code === "not_accessible"
+              ? "We can't open that folder. In Google Drive choose Share → General access → \"Anyone with the link\" (Viewer), then try again."
+              : driveError.message;
+          return Response.json({ ok: false, code: driveError.code, message }, { status: driveError.status });
+        }
+      }
+    }
+
+    // The cover photo must come from the portfolio folder, so switching folders resets it.
+    let resetCover = false;
+    if (portfolioDriveFolderId !== undefined) {
+      const existing = await prisma.profile.findUnique({
+        where: { userId },
+        select: { portfolioDriveFolderId: true },
+      });
+      resetCover = (existing?.portfolioDriveFolderId ?? null) !== portfolioDriveFolderId;
+    }
+
     const profile = await prisma.$transaction(async (tx) => {
       const savedProfile = await tx.profile.upsert({
         where: { userId },
@@ -169,6 +224,8 @@ export async function POST(request: NextRequest) {
           bio,
           servicesOffered,
           pricingInfo,
+          portfolioDriveFolderId,
+          ...(resetCover ? { coverDriveFileId: null } : {}),
         },
         create: {
           userId,
@@ -178,6 +235,7 @@ export async function POST(request: NextRequest) {
           bio,
           servicesOffered,
           pricingInfo,
+          portfolioDriveFolderId,
         },
       });
 

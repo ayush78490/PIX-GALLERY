@@ -30,7 +30,18 @@ function parse(payload?: string | null): Payload {
   }
 }
 
-function describe(notification: ApiNotification): { icon: IconName; title: string; body: string; details?: [string, string][] } {
+function packageLabel(tier?: string | null) {
+  if (!tier) return "";
+  return tier === "custom" ? "Custom booking" : `${tier.charAt(0).toUpperCase()}${tier.slice(1)} package`;
+}
+
+function describe(notification: ApiNotification): {
+  icon: IconName;
+  title: string;
+  body: string;
+  details?: [string, string][];
+  action?: { href: string; label: string };
+} {
   const data = parse(notification.payload);
   switch (notification.type) {
     case "booking_request":
@@ -42,16 +53,43 @@ function describe(notification: ApiNotification): { icon: IconName; title: strin
           ["Occasion", data.eventType ?? ""],
           ["Date", formatDate(data.scheduledStart)],
           ["Location", data.location ?? ""],
+          ["Package", packageLabel(data.planTier)],
+          [data.planTier === "custom" ? "Client budget" : "Price", data.price ?? ""],
+          ["Wants", data.deliverables ?? ""],
           ["Budget", data.budget ?? ""],
           ["Email", data.contactEmail ?? ""],
           ["Phone", data.contactPhone ?? ""],
         ].filter(([, value]) => value) as [string, string][],
       };
+    case "org_invite":
+      return {
+        icon: "user",
+        title: `${data.orgName ?? "An event company"} invited you to their team`,
+        body: [data.roleTitle ? `Role: ${data.roleTitle}` : null, data.message ?? null, "Accept or decline from your dashboard."]
+          .filter(Boolean)
+          .join("\n"),
+      };
     case "booking_sent":
       return {
         icon: "check",
         title: `Booking request sent${data.photographerName ? ` to ${data.photographerName}` : ""}`,
-        body: `${data.eventType ?? "Your request"}${data.scheduledStart ? ` · ${formatDate(data.scheduledStart)}` : ""}. You'll hear back by email.`,
+        body: `${data.eventType ?? "Your request"}${data.scheduledStart ? ` · ${formatDate(data.scheduledStart)}` : ""}${
+          data.planTier ? ` · ${packageLabel(data.planTier)}${data.price ? ` ${data.price}` : ""}` : ""
+        }. You'll hear back by email.`,
+      };
+    case "event_assignment":
+      return {
+        icon: "flag",
+        title: data.title ?? `You were added to ${data.eventTitle ?? "an event"}`,
+        body: "After the event, paste the Google Drive folder with your photos. The planner gets it and it goes into the client's library.",
+        action: { href: "/studio#assignments", label: "Open your assignments" },
+      };
+    case "event_delivery":
+      return {
+        icon: "images",
+        title: data.title ?? `${data.crewName ?? "A crew member"} delivered photos`,
+        body: data.eventTitle ? `Their Drive folder is now on ${data.eventTitle} and in its client library, if you've shared it.` : "",
+        action: data.eventId ? { href: `/planner/events/${data.eventId}#crew`, label: "View deliveries" } : undefined,
       };
     default:
       return {
@@ -196,6 +234,11 @@ export default function NotificationsPage() {
                               </div>
                             ))}
                           </dl>
+                        ) : null}
+                        {view.action ? (
+                          <Link href={view.action.href} className="mt-4 inline-flex items-center gap-1.5 text-sm underline underline-offset-4 hover:text-bronze">
+                            {view.action.label} <Icon name="arrowRight" size={14} />
+                          </Link>
                         ) : null}
                       </div>
                     </li>

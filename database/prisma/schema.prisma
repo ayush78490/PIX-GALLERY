@@ -15,6 +15,7 @@ model User {
   email         String    @unique
   passwordHash  String?
   name          String?
+  /// normal | photographer | organization | admin
   role          String    @default("photographer")
   status        String    @default("pending")
   emailVerified DateTime?
@@ -37,7 +38,11 @@ model User {
   verificationReviews    VerificationRequest[] @relation("Reviewer")
   auditLogs              AuditLog[]
   driveSyncState         DriveSyncState?
+  photographerPlans      PhotographerPlan[]
+  tasks                  Task[]
   photographerOrganizations PhotographerOrganization[] @relation("PhotographerOrgs")
+
+  eventAssignments EventAssignment[] @relation("EventAssignments")
 
   @@index([email])
   @@index([googleId])
@@ -92,36 +97,131 @@ model Profile {
   servicesOffered     String?
   pricingInfo         String?
   portfolioVisibility String  @default("public")
+  /// Public Google Drive folder whose images make up the photographer's portfolio.
+  portfolioDriveFolderId String?
+  /// Drive file (from the portfolio folder) used as the profile's hero background.
+  coverDriveFileId       String?
+  /// Custom bookings: lowest budget (INR) the photographer accepts, and what clients should know.
+  customMinPriceInr      Int?
+  customBookingNote      String?
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
+/// Account details for any user (photographers keep their website/address here), and
+/// for users with role "organization" the whole public event-company workspace.
 model Organization {
   id          String   @id @default(uuid())
   userId      String   @unique
   orgName     String?
   website     String?
   address     String?
+  tagline     String?
+  description String?
+  /// Small square logo stored as a data URL (resized in the browser).
+  logo        String?
+  contactEmail String?
+  contactPhone String?
+  city        String?
+  foundedYear Int?
+  /// Kinds of events the company plans, e.g. Weddings, Corporate, Concerts.
+  eventTypes  String[] @default([])
+  /// Public Google Drive folder with photos of past events.
+  portfolioDriveFolderId String?
+  /// Drive file (from the portfolio folder) used as the page's hero background.
+  coverDriveFileId       String?
+  visibility  String   @default("public")
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   photographers PhotographerOrganization[]
+  facilities    OrgFacility[]
+  equipment     OrgEquipment[]
+  workflowSteps OrgWorkflowStep[]
+  pricingPlans  OrgPricingPlan[]
 }
 
+/// A photographer on an event company's team. Hiring starts as an invite the
+/// photographer accepts or declines.
 model PhotographerOrganization {
   id                 String   @id @default(uuid())
   photographerUserId String
   organizationId     String
   roleTitle          String?
+  /// invited | active | declined
+  status             String   @default("active")
+  message            String?
   createdAt          DateTime @default(now())
+  updatedAt          DateTime @default(now()) @updatedAt
 
   photographer   User   @relation("PhotographerOrgs", fields: [photographerUserId], references: [id], onDelete: Cascade)
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
+  @@unique([photographerUserId, organizationId])
   @@index([photographerUserId])
+}
+
+/// Venues, studios, services and amenities an event company offers.
+model OrgFacility {
+  id             String  @id @default(uuid())
+  organizationId String
+  name           String
+  description    String?
+  sortOrder      Int     @default(0)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+}
+
+/// Instruments and equipment: cameras, lighting, sound, staging, drones…
+model OrgEquipment {
+  id             String  @id @default(uuid())
+  organizationId String
+  name           String
+  category       String?
+  description    String?
+  quantity       Int?
+  sortOrder      Int     @default(0)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+}
+
+/// One step of how the company runs an event, shown in order.
+model OrgWorkflowStep {
+  id             String  @id @default(uuid())
+  organizationId String
+  title          String
+  description    String?
+  duration       String?
+  sortOrder      Int     @default(0)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+}
+
+model OrgPricingPlan {
+  id             String   @id @default(uuid())
+  organizationId String
+  name           String
+  /// Display price, currency included, e.g. "₹1,50,000" or "From $2,400".
+  price          String?
+  /// e.g. "per event", "per day".
+  priceUnit      String?
+  description    String?
+  features       String[] @default([])
+  highlighted    Boolean  @default(false)
+  sortOrder      Int      @default(0)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
 }
 
 model OtpToken {
@@ -148,6 +248,15 @@ model Event {
   visibility    String   @default("private")
   shareCode     String?  @unique
   driveFolderId String?
+  /// Drive file (from driveFolderId) shown as the event / gallery cover.
+  coverDriveFileId String?
+  /// Managed events (event planners): who the event is for and when it ends.
+  clientName    String?
+  clientEmail   String?
+  clientPhone   String?
+  endDate       DateTime?
+  /// Code for the public photo library at /library/<code>; null = not shared.
+  libraryCode   String?  @unique
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -155,8 +264,40 @@ model Event {
   albums  Album[]
   gallery Gallery?
   bookings Booking[]
+  assignments EventAssignment[]
 
   @@index([shareCode])
+}
+
+/// A photographer or assistant on a planner's event. Each one delivers their
+/// photos as a public Google Drive folder link once the event is over.
+model EventAssignment {
+  id             String    @id @default(uuid())
+  eventId        String
+  /// Platform account; null for someone added by name only (e.g. an assistant).
+  userId         String?
+  /// Display name for off-platform people; platform accounts use their profile name.
+  name           String?
+  /// photographer | assistant
+  role           String    @default("photographer")
+  /// The photographer this assistant works under: they may submit the assistant's link.
+  leadId         String?
+  driveFolderId  String?
+  driveLink      String?
+  note           String?
+  submittedAt    DateTime?
+  sortOrder      Int       @default(0)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  event      Event             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user       User?             @relation("EventAssignments", fields: [userId], references: [id], onDelete: Cascade)
+  lead       EventAssignment?  @relation("AssignmentLead", fields: [leadId], references: [id], onDelete: SetNull)
+  assistants EventAssignment[] @relation("AssignmentLead")
+
+  @@unique([eventId, userId])
+  @@index([userId])
+  @@index([driveFolderId])
 }
 
 model Album {
@@ -220,7 +361,14 @@ model Booking {
   photographerUserId String
   clientUserId    String?
   eventId         String?
+  /// requested | confirmed | completed | declined | cancelled
   status          String   @default("requested")
+  /// basic | advanced | luxury | custom | null (enquiry without a package)
+  planTier        String?
+  /// Package price, or the client's proposed budget for a custom booking, in INR.
+  priceInr        Int?
+  /// Snapshot of what was booked: the plan's deliverables, or the client's custom requirements.
+  packageDetails  Json?
   scheduledStart  DateTime?
   scheduledEnd    DateTime?
   createdAt       DateTime @default(now())
@@ -231,6 +379,50 @@ model Booking {
   event        Event? @relation(fields: [eventId], references: [id])
 
   @@index([photographerUserId, status])
+}
+
+/// One of a photographer's three packages. Prices are whole rupees (INR).
+model PhotographerPlan {
+  id            String   @id @default(uuid())
+  userId        String
+  /// basic | advanced | luxury
+  tier          String
+  enabled       Boolean  @default(true)
+  priceInr      Int?
+  description   String?
+  coverageHours Int?
+  /// Photos captured / delivered in total.
+  photos        Int?
+  /// Edited films / videos delivered.
+  videos        Int?
+  editedPhotos  Int?
+  rawPhotos     Int?
+  rawVideos     Int?
+  deliveryDays  Int?
+  extras        String[] @default([])
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tier])
+}
+
+/// A to-do on a photographer's studio or an event company's planner dashboard.
+model Task {
+  id        String    @id @default(uuid())
+  userId    String
+  title     String
+  dueDate   DateTime?
+  done      Boolean   @default(false)
+  /// Optional event the task belongs to.
+  eventId   String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, done])
 }
 
 model VerificationRequest {

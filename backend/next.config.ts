@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR ?? ".next", // TEMP: turbopack investigation
+  // `next build` also emits a self-contained server (.next/standalone) for the Docker image.
+  output: "standalone",
   async headers() {
     const frontendOrigin = process.env.FRONTEND_URL ?? "http://localhost:3000";
 

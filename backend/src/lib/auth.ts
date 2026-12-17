@@ -101,6 +101,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             token.picture = dbUser.image;
           }
         }
+        // The role can change after sign-in (e.g. a client upgrading to photographer),
+        // so re-read it on later requests instead of trusting the value from sign-in.
+        if (!user && !account && token.id) {
+          try {
+            const current = await prisma.user.findUnique({
+              where: { id: token.id as string },
+              select: { role: true },
+            });
+            if (current) token.role = current.role;
+          } catch (refreshError) {
+            // Keep the previous role if the database is briefly unavailable.
+            console.error("[auth][jwt][role-refresh]", refreshError);
+          }
+        }
         return token;
       } catch (error) {
         console.error("[auth][jwt][error]", error);

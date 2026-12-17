@@ -193,7 +193,10 @@ export default function PhotographerOwnerPanel({ photographerId }: PhotographerO
           <Button href="/events/new" size="sm">
             New gallery
           </Button>
-          <Button href="/dashboard" variant="outline" size="sm">
+          <Button href="/plans" variant="outline" size="sm">
+            Plans & pricing
+          </Button>
+          <Button href="/studio" variant="outline" size="sm">
             Studio dashboard
           </Button>
           <Button href="/profile" variant="outline" size="sm">

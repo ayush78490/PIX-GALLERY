@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import CreditAvatar from "@/components/CreditAvatar";
 import Icon from "@/components/Icon";
 import { pad } from "@/lib/format";
-import type { Photo } from "@/lib/types";
+import type { Photo, PhotoCredit } from "@/lib/types";
 
 type LightboxProps = {
   photos: Photo[];
@@ -16,6 +17,10 @@ type LightboxProps = {
   favorites: Set<string>;
   onToggleFavorite: (id: string) => void;
   onShare: (photo: Photo) => void;
+  /** Photographer credit: "Clicked by", view more works and book. */
+  credit?: PhotoCredit | null;
+  /** The signed-in viewer took these photos, so don't offer to book themselves. */
+  viewerIsPhotographer?: boolean;
 };
 
 export default function Lightbox({
@@ -28,6 +33,8 @@ export default function Lightbox({
   favorites,
   onToggleFavorite,
   onShare,
+  credit = null,
+  viewerIsPhotographer = false,
 }: LightboxProps) {
   const photo = photos[index];
   const [zoomed, setZoomed] = useState(false);
@@ -274,18 +281,50 @@ export default function Lightbox({
         ) : null}
       </div>
 
-      {/* Bottom bar */}
-      <div className="flex items-center justify-between gap-4 px-5 py-4 text-xs text-ivory/50 sm:px-8">
-        <p className="line-clamp-1 max-w-[60%]">{photo.alt}</p>
-        <div className="flex items-center gap-2 sm:hidden">
-          <button type="button" onClick={() => go(-1)} className={iconButton} aria-label="Previous photo">
-            <Icon name="chevronLeft" size={20} />
-          </button>
-          <button type="button" onClick={() => go(1)} className={iconButton} aria-label="Next photo">
-            <Icon name="chevronRight" size={20} />
-          </button>
+      {/* Bottom bar: photographer credit + actions */}
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-ivory/10 px-5 py-4 sm:px-8">
+        {credit ? (
+          <div className="flex min-w-0 items-center gap-3">
+            <CreditAvatar credit={credit} size="h-10 w-10 text-lg" />
+            <div className="min-w-0">
+              <p className="text-[0.625rem] uppercase tracking-[0.2em] text-ivory/50">Clicked by</p>
+              <p className="truncate font-display text-lg leading-tight">{credit.name}</p>
+            </div>
+          </div>
+        ) : (
+          <p className="line-clamp-1 max-w-[60%] text-xs text-ivory/50">{photo.alt}</p>
+        )}
+
+        <p className="hidden text-xs text-ivory/40 2xl:block">← → navigate · + zoom · F favorite · Esc close</p>
+
+        <div className="flex items-center gap-2">
+          <div className="flex items-center sm:hidden">
+            <button type="button" onClick={() => go(-1)} className={iconButton} aria-label="Previous photo">
+              <Icon name="chevronLeft" size={20} />
+            </button>
+            <button type="button" onClick={() => go(1)} className={iconButton} aria-label="Next photo">
+              <Icon name="chevronRight" size={20} />
+            </button>
+          </div>
+          {credit?.profileHref ? (
+            <Link
+              href={credit.profileHref}
+              onClick={onClose}
+              className="flex h-10 items-center gap-2 border border-ivory/25 px-4 text-[0.6875rem] font-semibold uppercase tracking-[0.18em] text-ivory/85 transition-colors hover:border-ivory hover:text-ivory"
+            >
+              View more works <Icon name="arrowRight" size={13} className="hidden sm:block" />
+            </Link>
+          ) : null}
+          {credit?.bookingHref && !viewerIsPhotographer ? (
+            <Link
+              href={credit.bookingHref}
+              onClick={onClose}
+              className="flex h-10 items-center bg-ivory px-4 text-[0.6875rem] font-semibold uppercase tracking-[0.18em] text-ink transition-colors hover:bg-bronze-soft"
+            >
+              Book {credit.name.split(" ")[0]}
+            </Link>
+          ) : null}
         </div>
-        <p className="hidden sm:block">← → navigate · + zoom · F favorite · Esc close</p>
       </div>
     </div>
   );

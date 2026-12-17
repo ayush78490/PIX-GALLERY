@@ -7,6 +7,7 @@ import Icon from "@/components/Icon";
 import NewsletterForm from "@/components/NewsletterForm";
 import Parallax from "@/components/Parallax";
 import PhotographerCard from "@/components/PhotographerCard";
+import ProHomeRedirect from "@/components/ProHomeRedirect";
 import Reveal from "@/components/Reveal";
 import { getAllCollections, getAllPhotographers } from "@/lib/api";
 import { formatDate } from "@/lib/format";
@@ -36,6 +37,7 @@ export default async function Home() {
 
   return (
     <main className="flex-1">
+      <ProHomeRedirect />
       {/* ───────────── Hero ───────────── */}
       <section aria-label="Introduction" className="grain relative isolate flex min-h-[min(100svh,1100px)] flex-col overflow-hidden bg-noir text-ivory">
         <div className="absolute inset-y-0 right-0 w-full lg:w-[64%]">

@@ -8,6 +8,7 @@ const COLUMNS = [
     links: [
       { href: "/discover", label: "Discover" },
       { href: "/photographers", label: "Photographers" },
+      { href: "/organizations", label: "Event planners" },
       { href: "/galleries", label: "Collections" },
       { href: "/events", label: "Events" },
     ],
@@ -17,8 +18,9 @@ const COLUMNS = [
     links: [
       { href: "/bookings", label: "Book a photographer" },
       { href: "/auth/register?role=photographer", label: "Become a photographer" },
+      { href: "/auth/register?role=organization", label: "List your event company" },
       { href: "/onboarding", label: "Studio onboarding" },
-      { href: "/dashboard", label: "Studio dashboard" },
+      { href: "/dashboard", label: "Dashboard" },
     ],
   },
   {

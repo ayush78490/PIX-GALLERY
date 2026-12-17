@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import CollectionDetail from "@/components/CollectionDetail";
-import { eventToCollection, fetchEvent, findPhotographer } from "@/lib/api";
+import { eventToCollection, fetchEvent, findPhotographer, withDrivePhotos } from "@/lib/api";
 import { showcaseCollections } from "@/lib/showcase";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +28,7 @@ export default async function EventGalleryPage({ params }: EventGalleryPageProps
     notFound();
   }
 
-  const collection = eventToCollection(event, event.gallery);
+  const collection = await withDrivePhotos(eventToCollection(event, event.gallery));
   const photographer = await findPhotographer(event.ownerUserId);
 
   return <CollectionDetail collection={collection} photographer={photographer} related={[]} />;

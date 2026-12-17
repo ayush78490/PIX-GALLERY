@@ -8,9 +8,10 @@ function generateOtp(): string {
   return Math.floor(100000 + Math.random() * 900000).toString();
 }
 
-function normalizeRole(role?: string): "normal" | "photographer" {
-  if (role?.toLowerCase() === "photographer") {
-    return "photographer";
+function normalizeRole(role?: string): "normal" | "photographer" | "organization" {
+  const value = role?.toLowerCase();
+  if (value === "photographer" || value === "organization") {
+    return value;
   }
   return "normal";
 }
@@ -36,7 +37,11 @@ export async function POST(request: NextRequest) {
     if (existingUser) {
       if (existingUser.emailVerified) {
         return Response.json(
-          { ok: false, message: "An account with this email already exists" },
+          {
+            ok: false,
+            message:
+              "An account with this email already exists. Sign in, then choose “Become a Photographer” to switch your account.",
+          },
           { status: 409 }
         );
       }
@@ -58,6 +63,10 @@ export async function POST(request: NextRequest) {
             name: name || null,
             role: finalRole,
             status: "pending",
+            // Event companies get their workspace straight away.
+            ...(finalRole === "organization"
+              ? { organization: { create: { orgName: name || null, contactEmail: email } } }
+              : {}),
           },
         });
       } else {

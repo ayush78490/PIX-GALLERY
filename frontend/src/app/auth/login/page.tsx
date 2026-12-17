@@ -1,11 +1,13 @@
 "use client";
 
+import PasswordInput from "@/components/PasswordInput";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import AuthShell from "@/components/AuthShell";
 import Button from "@/components/Button";
 import { backendUrl, googleSignInUrl, setStoredAuthToken } from "@/lib/auth-client";
+import { clearViewSite, homeFor } from "@/lib/roles";
 import { poolImage } from "@/lib/showcase";
 
 export default function LoginPage() {
@@ -33,6 +35,7 @@ export default function LoginPage() {
         ok: boolean;
         message: string;
         token?: string;
+        user?: { role?: string | null };
       };
 
       if (!response.ok || !payload.ok || !payload.token) {
@@ -44,7 +47,9 @@ export default function LoginPage() {
       }
 
       setStoredAuthToken(payload.token);
-      router.push("/profile");
+      clearViewSite();
+      // Photographers land in their studio, event companies in their planner, clients on the site.
+      router.push(homeFor(payload.user?.role));
     } catch {
       setError("Sign in failed.");
     } finally {
@@ -127,11 +132,9 @@ export default function LoginPage() {
               Need an account?
             </Link>
           </div>
-          <input
+          <PasswordInput
             id="login-password"
-            className="field"
             placeholder="••••••••"
-            type="password"
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}

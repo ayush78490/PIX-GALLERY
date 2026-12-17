@@ -14,11 +14,11 @@ export const metadata: Metadata = {
 };
 
 type BookingsPageProps = {
-  searchParams: Promise<{ photographer?: string | string[] }>;
+  searchParams: Promise<{ photographer?: string | string[]; plan?: string | string[] }>;
 };
 
 export default async function BookingsPage({ searchParams }: BookingsPageProps) {
-  const [{ photographer }, members] = await Promise.all([searchParams, getMemberPhotographers()]);
+  const [{ photographer, plan }, members] = await Promise.all([searchParams, getMemberPhotographers()]);
   const requested = toSlug(decodeURIComponent((Array.isArray(photographer) ? photographer[0] : photographer) ?? ""));
   const bookable = members.filter((m) => m.userId);
   const showcaseRequest =
@@ -46,11 +46,16 @@ export default async function BookingsPage({ searchParams }: BookingsPageProps) 
               Secure your <span className="serif-italic">date.</span>
             </h1>
             <p className="mt-6 max-w-lg text-muted">
-              Five short steps. Your request goes straight to the photographer, who will reply personally with availability
-              and a proposal.
+              Five short steps. Pick a package or propose your own budget in rupees. Your request goes straight to the
+              photographer, who will reply personally with availability.
             </p>
           </header>
-          <BookingFlow photographers={bookable} initialSlug={requested || null} showcaseRequest={showcaseRequest} />
+          <BookingFlow
+            photographers={bookable}
+            initialSlug={requested || null}
+            showcaseRequest={showcaseRequest}
+            initialPlan={(Array.isArray(plan) ? plan[0] : plan) ?? null}
+          />
         </Container>
       </section>
     </main>

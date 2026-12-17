@@ -8,6 +8,19 @@ import Icon from "@/components/Icon";
 import { Monogram } from "@/components/PhotographerCard";
 import { authFetch, getSession, type AuthSession } from "@/lib/auth-client";
 import { formatDate } from "@/lib/format";
+import {
+  DELIVERABLE_FIELDS,
+  PLAN_TIERS,
+  TIER_LABEL,
+  deliverableLines,
+  fetchPlans,
+  formatInr,
+  groupInr,
+  parseInr,
+  type Deliverables,
+  type PlanTier,
+  type PlansData,
+} from "@/lib/plans";
 import type { Photographer } from "@/lib/types";
 
 type BookingFlowProps = {
@@ -15,24 +28,27 @@ type BookingFlowProps = {
   initialSlug?: string | null;
   /** A showcase photographer the visitor arrived from (not bookable through the platform). */
   showcaseRequest?: Photographer | null;
+  /** Package picked on the profile: basic | advanced | luxury | custom. */
+  initialPlan?: string | null;
 };
 
 const EVENT_TYPES = ["Wedding", "Editorial shoot", "Commercial campaign", "Private event", "Gala / corporate", "Portrait session", "Architecture", "Other"];
-const BUDGETS = ["Under $1,000", "$1,000 – $2,500", "$2,500 – $5,000", "$5,000 – $10,000", "$10,000+"];
-const CUSTOM_BUDGET = "Custom amount";
+/** For photographers who haven't set up packages yet. */
+const BUDGETS = ["Under ₹25,000", "₹25,000 – ₹50,000", "₹50,000 – ₹1,00,000", "₹1,00,000 – ₹2,50,000", "₹2,50,000+"];
+const CUSTOM = "custom";
+const STEPS = ["Photographer", "Occasion", "Package", "Contact", "Review"] as const;
 
-function parseAmount(value: string) {
-  return Number(value.replace(/[^\d.]/g, ""));
-}
-const STEPS = ["Photographer", "Occasion", "Vision", "Contact", "Review"] as const;
+const isTier = (value: string): value is PlanTier => (PLAN_TIERS as readonly string[]).includes(value);
 
 type Form = {
   photographerSlug: string;
   eventType: string;
   date: string;
   location: string;
-  budget: string;
-  customBudget: string;
+  /** A plan tier, "custom", or one of BUDGETS when the photographer has no packages. */
+  packageChoice: string;
+  customPrice: string;
+  custom: Record<keyof Deliverables, string>;
   message: string;
   contactName: string;
   contactEmail: string;
@@ -47,7 +63,9 @@ function todayISO() {
   return now.toISOString().slice(0, 10);
 }
 
-export default function BookingFlow({ photographers: allPhotographers, initialSlug, showcaseRequest }: BookingFlowProps) {
+const EMPTY_DELIVERABLES = Object.fromEntries(DELIVERABLE_FIELDS.map(({ key }) => [key, ""])) as Record<keyof Deliverables, string>;
+
+export default function BookingFlow({ photographers: allPhotographers, initialSlug, showcaseRequest, initialPlan }: BookingFlowProps) {
   const initial = allPhotographers.find((p) => p.slug === initialSlug);
   const [step, setStep] = useState(initial ? 1 : 0);
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -56,8 +74,9 @@ export default function BookingFlow({ photographers: allPhotographers, initialSl
     eventType: "",
     date: "",
     location: "",
-    budget: "",
-    customBudget: "",
+    packageChoice: "",
+    customPrice: "",
+    custom: EMPTY_DELIVERABLES,
     message: "",
     contactName: "",
     contactEmail: "",
@@ -96,7 +115,49 @@ export default function BookingFlow({ photographers: allPhotographers, initialSl
   }, [triedSelfBooking]);
 
   const photographer = useMemo(() => photographers.find((p) => p.slug === form.photographerSlug), [form.photographerSlug, photographers]);
-  const budgetValue = form.budget === CUSTOM_BUDGET ? `$${parseAmount(form.customBudget).toLocaleString("en-US")}` : form.budget;
+
+  // The chosen photographer's packages. undefined = loading, null = couldn't load.
+  const [plansData, setPlansData] = useState<PlansData | null | undefined>(undefined);
+  const [pendingPlan, setPendingPlan] = useState(initialPlan ?? null);
+  const photographerUserId = photographer?.userId;
+  useEffect(() => {
+    if (!photographerUserId) return;
+    let active = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset while the new photographer's plans load
+    setPlansData(undefined);
+    fetchPlans(photographerUserId).then((data) => {
+      if (!active) return;
+      setPlansData(data);
+      const offered = new Set<string>((data?.plans ?? []).filter((p) => p.enabled && p.priceInr).map((p) => p.tier));
+      setForm((prev) => {
+        // Arriving from "Book Advanced" on a profile preselects that package, once.
+        if (pendingPlan && (pendingPlan === CUSTOM || offered.has(pendingPlan))) return { ...prev, packageChoice: pendingPlan };
+        // Switching photographer drops a package the new one doesn't offer.
+        return isTier(prev.packageChoice) && !offered.has(prev.packageChoice) ? { ...prev, packageChoice: "" } : prev;
+      });
+      setPendingPlan(null);
+    });
+    return () => {
+      active = false;
+    };
+    // pendingPlan is only read once, when the first photographer's plans arrive.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [photographerUserId]);
+
+  const plans = useMemo(() => (plansData?.plans ?? []).filter((p) => p.enabled && p.priceInr), [plansData]);
+  const customMin = plansData?.custom.minPriceInr ?? null;
+  const selectedPlan = isTier(form.packageChoice) ? plans.find((p) => p.tier === form.packageChoice) : undefined;
+  const customPrice = parseInr(form.customPrice);
+  const customLines = deliverableLines(
+    Object.fromEntries(Object.entries(form.custom).map(([k, v]) => [k, v ? Number(v) : null])) as Deliverables,
+  );
+  const packageSummary = selectedPlan
+    ? `${TIER_LABEL[selectedPlan.tier]} package · ${formatInr(selectedPlan.priceInr)}`
+    : form.packageChoice === CUSTOM
+      ? [`Custom · ${formatInr(customPrice)}`, customLines.map((l) => l.text).join(", ")].filter(Boolean).join("\n")
+      : form.packageChoice
+        ? `Budget: ${form.packageChoice}`
+        : "";
 
   function set<K extends keyof Form>(key: K, value: Form[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -113,10 +174,10 @@ export default function BookingFlow({ photographers: allPhotographers, initialSl
       if (!form.location.trim()) next.location = "Tell us where it takes place.";
     }
     if (target === 2) {
-      if (!form.budget) next.budget = "Select an approximate budget.";
-      else if (form.budget === CUSTOM_BUDGET) {
-        const amount = parseAmount(form.customBudget);
-        if (!Number.isFinite(amount) || amount <= 0) next.customBudget = "Enter your budget as an amount, e.g. 1500.";
+      if (!form.packageChoice) next.packageChoice = plans.length ? "Choose a package, or request a custom booking." : "Select an approximate budget.";
+      else if (form.packageChoice === CUSTOM) {
+        if (!Number.isFinite(customPrice) || customPrice <= 0) next.customPrice = "Enter your budget in rupees, e.g. 40,000.";
+        else if (customMin && customPrice < customMin) next.customPrice = `This photographer takes custom bookings from ${formatInr(customMin)}.`;
       }
       if (form.message.trim().length < 20) next.message = "A few sentences (20+ characters) helps the photographer prepare.";
     }
@@ -161,10 +222,19 @@ export default function BookingFlow({ photographers: allPhotographers, initialSl
           photographerUserId: photographer.userId,
           clientUserId: session?.user?.id ?? null,
           scheduledStart: new Date(`${form.date}T12:00:00`).toISOString(),
+          package: selectedPlan
+            ? { tier: selectedPlan.tier }
+            : form.packageChoice === CUSTOM
+              ? {
+                  tier: CUSTOM,
+                  priceInr: customPrice,
+                  ...Object.fromEntries(Object.entries(form.custom).map(([k, v]) => [k, v ? Number(v) : null])),
+                }
+              : undefined,
           details: {
             eventType: form.eventType,
             location: form.location,
-            budget: budgetValue,
+            ...(form.packageChoice && !selectedPlan && form.packageChoice !== CUSTOM ? { budget: form.packageChoice } : {}),
             message: form.message,
             contactName: form.contactName,
             contactEmail: form.contactEmail,
@@ -375,45 +445,121 @@ export default function BookingFlow({ photographers: allPhotographers, initialSl
 
           {step === 2 ? (
             <fieldset className="grid gap-10">
-              <legend className="font-display text-4xl">Share your vision.</legend>
-              <div>
-                <p id="booking-budget-label" className="field-label">
-                  Budget range
+              <legend className="font-display text-4xl">Choose your package.</legend>
+              {plansData === undefined ? (
+                <p className="text-sm text-muted" aria-busy="true">
+                  Loading {photographer?.name.split(" ")[0] ?? "the photographer"}&apos;s packages…
                 </p>
-                <div id="booking-budget" tabIndex={-1} role="radiogroup" aria-labelledby="booking-budget-label" className="mt-4 flex flex-wrap gap-2">
-                  {[...BUDGETS, CUSTOM_BUDGET].map((budget) => (
-                    <button key={budget} type="button" role="radio" aria-checked={form.budget === budget} onClick={() => set("budget", budget)} className={chip(form.budget === budget)}>
-                      {budget}
-                    </button>
-                  ))}
-                </div>
-                {errorText("budget")}
-                {form.budget === CUSTOM_BUDGET ? (
-                  <div className="mt-6 max-w-xs">
-                    <label htmlFor="booking-customBudget" className="field-label">
-                      Your budget (USD)
-                    </label>
-                    <div className="relative">
-                      <span className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true">
-                        $
-                      </span>
-                      <input
-                        id="booking-customBudget"
-                        inputMode="decimal"
-                        autoComplete="off"
-                        autoFocus
-                        value={form.customBudget}
-                        onChange={(e) => set("customBudget", e.target.value)}
-                        placeholder="1,500"
-                        aria-invalid={Boolean(errors.customBudget)}
-                        aria-describedby={errors.customBudget ? "booking-customBudget-error" : undefined}
-                        className="field pl-4"
-                      />
-                    </div>
-                    {errorText("customBudget")}
+              ) : (
+                <div>
+                  <p id="booking-packageChoice-label" className="field-label">
+                    {plans.length ? "Package (prices in ₹ INR)" : "Budget range (₹ INR)"}
+                  </p>
+                  <div
+                    id="booking-packageChoice"
+                    tabIndex={-1}
+                    role="radiogroup"
+                    aria-labelledby="booking-packageChoice-label"
+                    className={plans.length ? "mt-4 grid gap-3 md:grid-cols-2" : "mt-4 flex flex-wrap gap-2"}
+                  >
+                    {plans.length
+                      ? [...plans.map((plan) => plan.tier as string), CUSTOM].map((choice) => {
+                          const plan = plans.find((p) => p.tier === choice);
+                          const active = form.packageChoice === choice;
+                          const lines = plan ? deliverableLines(plan) : [];
+                          return (
+                            <button
+                              key={choice}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              onClick={() => set("packageChoice", choice)}
+                              className={`flex flex-col border p-5 text-left transition-colors duration-300 ${active ? "border-ink bg-ink text-ivory" : "border-ink/15 hover:border-ink"}`}
+                            >
+                              <span className="flex w-full items-baseline justify-between gap-4">
+                                <span className="font-display text-2xl">{plan ? TIER_LABEL[plan.tier] : "Custom"}</span>
+                                <span className="tabular font-display text-xl">
+                                  {plan ? formatInr(plan.priceInr) : customMin ? `From ${formatInr(customMin)}` : "Your budget"}
+                                </span>
+                              </span>
+                              <span className={`mt-2 text-sm ${active ? "text-ivory/70" : "text-muted"}`}>
+                                {plan
+                                  ? [lines.map((l) => l.text).join(" · "), plan.extras.join(" · ")].filter(Boolean).join(" · ") || plan.description || "See profile for details"
+                                  : "Set your own budget and the photos and videos you need."}
+                              </span>
+                            </button>
+                          );
+                        })
+                      : [...BUDGETS, CUSTOM].map((budget) => (
+                          <button
+                            key={budget}
+                            type="button"
+                            role="radio"
+                            aria-checked={form.packageChoice === budget}
+                            onClick={() => set("packageChoice", budget)}
+                            className={chip(form.packageChoice === budget)}
+                          >
+                            {budget === CUSTOM ? "Custom amount" : budget}
+                          </button>
+                        ))}
                   </div>
-                ) : null}
-              </div>
+                  {errorText("packageChoice")}
+
+                  {selectedPlan?.description ? (
+                    <p className="mt-6 whitespace-pre-line border-l-2 border-bronze pl-4 text-sm leading-relaxed text-ink/80">{selectedPlan.description}</p>
+                  ) : null}
+
+                  {form.packageChoice === CUSTOM ? (
+                    <div className="mt-8 grid gap-8 border border-ink/10 bg-stone/50 p-5 md:p-7">
+                      {plansData?.custom.note ? <p className="whitespace-pre-line text-sm leading-relaxed text-ink/80">{plansData.custom.note}</p> : null}
+                      <div className="max-w-xs">
+                        <label htmlFor="booking-customPrice" className="field-label">
+                          Your budget (₹ INR)
+                        </label>
+                        <div className="relative">
+                          <span className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true">
+                            ₹
+                          </span>
+                          <input
+                            id="booking-customPrice"
+                            inputMode="numeric"
+                            autoComplete="off"
+                            value={form.customPrice}
+                            onChange={(e) => set("customPrice", groupInr(e.target.value))}
+                            placeholder={customMin ? customMin.toLocaleString("en-IN") : "40,000"}
+                            aria-invalid={Boolean(errors.customPrice)}
+                            aria-describedby={errors.customPrice ? "booking-customPrice-error" : undefined}
+                            className="field pl-5"
+                          />
+                        </div>
+                        {customMin ? <p className="mt-1 text-xs text-muted">Minimum {formatInr(customMin)}</p> : null}
+                        {errorText("customPrice")}
+                      </div>
+                      <fieldset>
+                        <legend className="field-label">What you need (optional)</legend>
+                        <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-5 md:grid-cols-3">
+                          {DELIVERABLE_FIELDS.map((field) => (
+                            <div key={field.key}>
+                              <label htmlFor={`booking-custom-${field.key}`} className="text-xs text-muted">
+                                {field.label}
+                                {field.key === "coverageHours" ? " (hours)" : ""}
+                              </label>
+                              <input
+                                id={`booking-custom-${field.key}`}
+                                inputMode="numeric"
+                                className="field"
+                                placeholder="—"
+                                value={form.custom[field.key]}
+                                onChange={(e) => set("custom", { ...form.custom, [field.key]: e.target.value.replace(/\D/g, "").slice(0, 6) })}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </fieldset>
+                    </div>
+                  ) : null}
+                </div>
+              )}
               <div>
                 <label htmlFor="booking-message" className="field-label">
                   Requirements & message
@@ -485,7 +631,7 @@ export default function BookingFlow({ photographers: allPhotographers, initialSl
                   { label: "Photographer", value: photographer.name, step: 0 },
                   { label: "Occasion", value: `${form.eventType} · ${formatDate(form.date)}`, step: 1 },
                   { label: "Location", value: form.location, step: 1 },
-                  { label: "Budget", value: budgetValue, step: 2 },
+                  { label: "Package", value: packageSummary, step: 2 },
                   { label: "Message", value: form.message, step: 2 },
                   { label: "Contact", value: [form.contactName, form.contactEmail, form.contactPhone].filter(Boolean).join(" · "), step: 3 },
                 ].map((row) => (

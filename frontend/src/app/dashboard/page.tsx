@@ -1,20 +1,25 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Button from "@/components/Button";
 import Container from "@/components/Container";
 import Loader from "@/components/Loader";
 import SideNav from "@/components/SideNav";
 import StatCard from "@/components/StatCard";
+import TeamInvites from "@/components/TeamInvites";
 import { fetchEvents, type ApiEvent } from "@/lib/api";
-import { authFetch, backendUrl, getSession, type AuthSession } from "@/lib/auth-client";
+import { authFetch, getSession, type AuthSession } from "@/lib/auth-client";
+import { dashboardFor } from "@/lib/roles";
 import { formatDate } from "@/lib/format";
+import { TIER_LABEL, formatInr, type PlanTier } from "@/lib/plans";
 
 const dashboardLinks = [
   { href: "/dashboard", label: "Overview" },
   { href: "/events", label: "Events" },
   { href: "/events/new", label: "New event" },
+  { href: "/plans", label: "Plans & pricing" },
   { href: "/notifications", label: "Notifications" },
   { href: "/profile", label: "Profile" },
 ];
@@ -26,6 +31,8 @@ type ApiBooking = {
   createdAt: string;
   photographerUserId: string;
   clientUserId?: string | null;
+  planTier?: string | null;
+  priceInr?: number | null;
   photographer?: { name?: string | null } | null;
   client?: { name?: string | null; email?: string | null } | null;
   event?: { title?: string | null } | null;
@@ -42,16 +49,23 @@ export default function DashboardPage() {
   const [bookings, setBookings] = useState<ApiBooking[]>([]);
   const [unread, setUnread] = useState(0);
   const [loading, setLoading] = useState(true);
+  const router = useRouter();
 
   useEffect(() => {
     getSession()
       .then(async (current) => {
+        // Photographers and event planners have their own dashboards.
+        const roleHome = dashboardFor(current?.user?.role);
+        if (roleHome) {
+          router.replace(roleHome);
+          return;
+        }
         setSession(current);
         const userId = current?.user?.id;
         if (!userId) return;
         const [allEvents, bookingsResponse, notificationsResponse] = await Promise.all([
           fetchEvents(),
-          fetch(`${backendUrl}/api/bookings`, { cache: "no-store" }).catch(() => null),
+          authFetch("/api/bookings").catch(() => null),
           authFetch("/api/notifications").catch(() => null),
         ]);
         setEvents(allEvents.filter((e) => e.ownerUserId === userId));
@@ -66,10 +80,12 @@ export default function DashboardPage() {
       })
       .catch(() => setSession(null))
       .finally(() => setLoading(false));
-  }, []);
+  }, [router]);
 
   const user = session?.user;
-  const isPhotographer = user?.role === "photographer";
+  const isOrganization = user?.role === "organization";
+  // Photographers and event companies both publish event galleries.
+  const isPhotographer = user?.role === "photographer" || isOrganization;
   const userId = user?.id;
   const received = bookings.filter((b) => b.photographerUserId === userId);
   const sent = bookings.filter((b) => b.clientUserId === userId);
@@ -103,7 +119,14 @@ export default function DashboardPage() {
                       {greeting()}, <span className="serif-italic">{user.name?.split(" ")[0] ?? "there"}.</span>
                     </h1>
                   </div>
-                  {isPhotographer ? (
+                  {isOrganization ? (
+                    <div className="flex flex-wrap gap-3">
+                      <Button href="/workspace">Open workspace</Button>
+                      <Button href="/events/new" variant="outline">
+                        Create event
+                      </Button>
+                    </div>
+                  ) : isPhotographer ? (
                     <Button href="/events/new">Create event</Button>
                   ) : (
                     <Button href="/bookings">Book a photographer</Button>
@@ -159,6 +182,8 @@ export default function DashboardPage() {
                   </section>
                 ) : null}
 
+                {user.role === "photographer" ? <TeamInvites /> : null}
+
                 <section aria-labelledby="dash-bookings" className="mt-20">
                   <div className="flex items-end justify-between gap-6">
                     <h2 id="dash-bookings" className="font-display text-3xl">
@@ -179,6 +204,13 @@ export default function DashboardPage() {
                               ? booking.client?.name ?? booking.client?.email ?? "Guest enquiry"
                               : booking.photographer?.name ?? "Photographer"}
                             {booking.event?.title ? <span className="text-muted"> · {booking.event.title}</span> : null}
+                            {booking.planTier ? (
+                              <span className="text-muted">
+                                {" "}
+                                · {booking.planTier === "custom" ? "Custom" : TIER_LABEL[booking.planTier as PlanTier] ?? booking.planTier}
+                                {booking.priceInr ? ` ${formatInr(booking.priceInr)}` : ""}
+                              </span>
+                            ) : null}
                           </span>
                           <span className="flex items-center gap-4 text-xs uppercase tracking-[0.16em] text-muted">
                             {formatDate(booking.scheduledStart ?? booking.createdAt, "short")}

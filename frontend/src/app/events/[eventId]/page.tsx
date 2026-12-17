@@ -6,7 +6,7 @@ import Container from "@/components/Container";
 import EventOwnerPanel from "@/components/EventOwnerPanel";
 import FadeImage from "@/components/FadeImage";
 import StatCard from "@/components/StatCard";
-import { eventToCollection, fetchEvent } from "@/lib/api";
+import { eventToCollection, withDrivePhotos, fetchEvent } from "@/lib/api";
 import { formatDate, toSlug } from "@/lib/format";
 import { showcaseCollections } from "@/lib/showcase";
 
@@ -35,7 +35,7 @@ export default async function EventPage({ params }: EventPageProps) {
     notFound();
   }
 
-  const collection = eventToCollection(event, event.gallery);
+  const collection = await withDrivePhotos(eventToCollection(event, event.gallery));
   const ownerName = event.owner?.name ?? "PixGallery photographer";
 
   return (
@@ -101,7 +101,8 @@ export default async function EventPage({ params }: EventPageProps) {
               eventId={event.id}
               ownerUserId={event.ownerUserId}
               visibility={event.visibility ?? "private"}
-              driveFolderId={event.gallery?.driveFolderId ?? event.driveFolderId}
+              driveFolderId={event.driveFolderId ?? event.gallery?.driveFolderId}
+              coverDriveFileId={event.coverDriveFileId ?? null}
               galleryPath={collection.href}
             />
           </div>

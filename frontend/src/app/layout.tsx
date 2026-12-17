@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, Manrope } from "next/font/google";
 import HydrationMarker from "@/components/HydrationMarker";
+import RouteGate from "@/components/RouteGate";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
 import "./globals.css";
@@ -48,7 +49,10 @@ export default function RootLayout({
         <div id="main" className="flex flex-1 flex-col">
           {children}
         </div>
-        <SiteFooter />
+        {/* Dashboards are app screens: no marketing footer. */}
+        <RouteGate hideOn={["/studio", "/planner"]}>
+          <SiteFooter />
+        </RouteGate>
       </body>
     </html>
   );

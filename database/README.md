@@ -62,24 +62,57 @@ Don't edit tables by hand in the Supabase SQL editor; it causes drift between en
 
 ## Production (Supabase)
 
-Point `database/.env` (or your CI environment) at Supabase
-(Project Settings > Database > Connect):
+Production settings live in `database/.env.production` (git-ignored), never in
+`database/.env`, so `seed` / `reset` can't touch production. The `prod:*`
+scripts load that file instead of `.env` and print which host they target.
 
-| Variable       | Value                                                     |
-| -------------- | --------------------------------------------------------- |
-| `DATABASE_URL` | Transaction pooler, port **6543**, with `?pgbouncer=true` |
-| `DIRECT_URL`   | Session/direct connection, port **5432** (used by migrate) |
+### 1. Connection strings
 
-### One-time: baseline the existing Supabase database
+In Supabase open your project → **Connect** (top bar) → connection strings, and
+create `database/.env.production`:
 
-The production tables were created by hand from SQL that matches
-`prisma/migrations/0_init` exactly. Mark that migration as already applied:
-
-```bash
-npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script
-# ^ should print nothing (or only an empty schema line). If it prints changes,
-#   production has drifted: review and apply that SQL first.
-npx prisma migrate resolve --applied 0_init
+```env
+# Transaction pooler, port 6543 (what the backend uses at runtime)
+DATABASE_URL="postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres"
+# Session pooler, port 5432 (used by migrations)
+DIRECT_URL="postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres"
 ```
 
-After that, run `npm run deploy` on every release, before the new backend starts.
+URL-encode special characters in the password (`@` → `%40`, `#` → `%23`, `/` → `%2F`),
+or reset the database password (Project Settings → Database) to letters and digits.
+
+### 2. Bring the schema up to date
+
+```bash
+npm run prod:status
+```
+
+- **Empty project** (no tables yet): run `npm run prod:deploy`. It creates every
+  table from `0_init` onward.
+- **Existing tables made by hand** from the `0_init` SQL (status says `0_init`
+  and the rest are "not yet applied", and Table Editor already shows `User`,
+  `Event`, …): mark the baseline once, then deploy:
+
+  ```bash
+  npm run prod:baseline   # records 0_init as applied, changes no tables
+  npm run prod:deploy     # applies 1_… onwards
+  ```
+
+`npm run prod:status` should then say *Database schema is up to date*.
+
+### 3. Point the backend at it
+
+In the backend's production environment (hosting dashboard, or `backend/.env`
+when testing against production locally):
+
+```env
+DATABASE_URL="<the same transaction pooler URL, port 6543>"
+```
+
+Leave out `sslmode` / `pgbouncer` query parameters: `backend/src/lib/prisma.ts`
+turns SSL on by itself for any non-local host.
+
+### On every release
+
+Run `npm run prod:deploy` before the new backend starts. Seed data is local only:
+create real accounts by signing up.

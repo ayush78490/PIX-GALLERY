@@ -98,7 +98,17 @@ export default function CollectionDetail({ collection, photographer, related }: 
       {/* Photographs */}
       <section aria-label="Photographs" className="py-6 md:py-10">
         <Container size="wide">
-          <GalleryViewer photos={collection.photos} title={collection.title} />
+          <GalleryViewer
+            photos={collection.photos}
+            title={collection.title}
+            credit={{
+              name: photographer?.name ?? collection.photographerName,
+              userId: photographer?.userId ?? collection.photographerUserId ?? null,
+              portrait: photographer?.portrait ?? null,
+              profileHref: `/photographers/${encodeURIComponent(photographer?.slug ?? collection.photographerSlug)}`,
+              bookingHref,
+            }}
+          />
           {collection.source === "showcase" && collection.imageCount > collection.photos.length ? (
             <p className="mt-10 text-center text-xs uppercase tracking-[0.18em] text-muted">
               Showing {collection.photos.length} editor&apos;s selects of {collection.imageCount}
