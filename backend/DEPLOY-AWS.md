@@ -4,13 +4,15 @@ The API runs as a Docker container on **Amazon ECS Express Mode** (Fargate + a
 load balancer with HTTPS, created for you). App Runner is closed to new
 customers since 30 April 2026; Express Mode is what AWS recommends instead.
 
-Use the **Frankfurt region (`eu-central-1`)**: the Supabase database is there,
-and every API request talks to it.
+Use **Sydney (`ap-southeast-2`)**: the *Building Momentum* AWS project only
+allows its own region (registry login fails elsewhere with "explicit deny in a
+service control policy"). Put the Supabase database in the same region, since
+every API request talks to it.
 
 ## 0. Before you start
 
 - An AWS account, with the [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html)
-  installed and signed in (`aws configure`, region `eu-central-1`).
+  installed and signed in (`aws configure`, region `ap-southeast-2`).
 - Docker Desktop running.
 - Supabase migrations applied: `cd database && npm run prod:deploy`
   (see `database/README.md`).
@@ -36,12 +38,12 @@ around values.)
 
 ```bash
 # once: create the repository
-aws ecr create-repository --repository-name pixgallery-api --region eu-central-1
+aws ecr create-repository --repository-name pixgallery-api --region ap-southeast-2
 
 # each release
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
-REGISTRY=$ACCOUNT.dkr.ecr.eu-central-1.amazonaws.com
-aws ecr get-login-password --region eu-central-1 | docker login --username AWS --password-stdin $REGISTRY
+REGISTRY=$ACCOUNT.dkr.ecr.ap-southeast-2.amazonaws.com
+aws ecr get-login-password --region ap-southeast-2 | docker login --username AWS --password-stdin $REGISTRY
 TAG=$(git rev-parse --short HEAD)
 docker tag pixgallery-api $REGISTRY/pixgallery-api:$TAG
 docker push $REGISTRY/pixgallery-api:$TAG
@@ -52,9 +54,10 @@ PowerShell (Windows Terminal) version of the same:
 ```powershell
 $env:AWS_PROFILE = "pixgallery"
 $ACCOUNT  = aws sts get-caller-identity --query Account --output text
-$REGISTRY = "$ACCOUNT.dkr.ecr.eu-central-1.amazonaws.com"
-aws ecr create-repository --repository-name pixgallery-api --region eu-central-1   # once
-aws ecr get-login-password --region eu-central-1 | docker login --username AWS --password-stdin $REGISTRY
+$REGISTRY = "$ACCOUNT.dkr.ecr.ap-southeast-2.amazonaws.com"
+# once (or create it in the console: ECR → Create repository, region Sydney)
+aws ecr create-repository --repository-name pixgallery-api --region ap-southeast-2
+aws ecr get-login-password --region ap-southeast-2 | docker login --username AWS --password-stdin $REGISTRY
 docker tag pixgallery-api "$REGISTRY/pixgallery-api:v1"     # v2, v3… for later releases
 docker push "$REGISTRY/pixgallery-api:v1"
 ```

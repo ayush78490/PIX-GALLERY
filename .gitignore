@@ -41,3 +41,6 @@ yarn-error.log*
 # generated code
 backend/src/generated/prisma
 !.env.example
+
+# Docker images saved for manual EC2 uploads
+*.tar

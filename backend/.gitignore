@@ -42,3 +42,6 @@ yarn-error.log*
 next-env.d.ts
 
 /src/generated/prisma
+
+# EC2 deployment secrets (template: deploy/ec2/api.env.example)
+deploy/ec2/api.env

@@ -1,0 +1,35 @@
+# PixGallery API on a single EC2 server: the API container + Caddy for HTTPS.
+# Lives in ~/pixgallery on the server next to Caddyfile, api.env and .env.
+#   docker compose up -d        start / apply changes
+#   docker compose logs -f api  follow the API's logs
+services:
+  api:
+    # Set in .env by the GitHub deploy workflow
+    # (API_IMAGE=ghcr.io/<owner>/pixgallery-api:latest). Without it, the image
+    # loaded by hand with `docker load` is used.
+    image: ${API_IMAGE:-pixgallery-api:latest}
+    env_file: api.env
+    restart: unless-stopped
+    # Not published: only Caddy talks to it, over the compose network.
+    expose:
+      - "3001"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # Set in .env, e.g. API_HOST=13-54-10-20.sslip.io
+      API_HOST: ${API_HOST:?Set API_HOST in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:

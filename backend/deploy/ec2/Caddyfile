@@ -1,0 +1,6 @@
+# HTTPS for the API. Caddy fetches and renews a Let's Encrypt certificate for
+# API_HOST by itself (ports 80 and 443 must be open to the internet).
+{$API_HOST} {
+	encode gzip
+	reverse_proxy api:3001
+}
